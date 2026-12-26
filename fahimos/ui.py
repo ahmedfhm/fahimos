@@ -95,7 +95,7 @@ class TopBar(Static):
 
 
 class HomeScreen(Screen):
-    BINDINGS = [Binding("s", "start", "Start check"), Binding("l", "checklists", "Checklists"),
+    BINDINGS = [Binding("s", "start", "Start check"), Binding("x", "security", "Security Center"), Binding("l", "checklists", "Checklists"),
                 Binding("c", "controls", "Controls"), Binding("m", "manual", "Manual"), Binding("q", "app.quit", "Quit")]
 
     def compose(self) -> ComposeResult:
@@ -277,6 +277,10 @@ class HomeScreen(Screen):
     def action_checklists(self):
         self.app.push_screen(ChecklistsScreen())
 
+    def action_security(self):
+        from .security.tui import SecurityScreen
+        self.app.push_screen(SecurityScreen(self.app.security, self.app.ws.path))
+
     def action_controls(self):
         self.app.push_screen(ControlsScreen())
 
@@ -366,6 +370,7 @@ class RunScreen(Screen):
         self.render_steps(len(self.steps) + 1)
         self.query_one("#phase", Static).update(Text(f"Step {total} of {total}: Writing report", style="bold"))
         app.runs.finish(rid)
+        app.record_security(self.results)
         try:
             path = export(app.runs.get(rid), app.runs.checks(rid), REPORTS)
             app.runs.set_report(rid, path)
@@ -753,7 +758,7 @@ class Desk(App):
     #ctrlpanel {{height:1fr}}
     #ctrldetail {{height:10}}
     #manual {{margin:1 2}}
-    """
+    """ + __import__("fahimos.security.tui", fromlist=["CSS"]).CSS
 
     def __init__(self, ws, lang="en"):
         super().__init__()
@@ -761,6 +766,21 @@ class Desk(App):
         self.runs = Runs(ws.path)
         self.ticks = Ticks(self.runs)
         self.metrics = Metrics()
+        from .security.store import SecurityStore
+        self.security = SecurityStore(ws.path)
+
+    def record_security(self, checks):
+        """Start check also feeds the Security Center: problems become tracked, verifiable findings."""
+        try:
+            from .security.adapters import parse_fahimos
+            from .security.runner import local_target
+            target = local_target()
+            aid = self.security.start_audit(kind="scan", scope={"plan": [["fahimos", target]]}, requested_by="dashboard")
+            self.security.record_tool(aid, "fahimos", target, __import__("fahimos").__version__, found=0)
+            self.security.ingest(aid, parse_fahimos(checks, target))
+            self.security.finish_audit(aid)
+        except Exception as exc:
+            self.notify(f"Security Center not updated: {exc}", severity="warning")
 
     def on_mount(self):
         self.set_interval(1, self.metrics.sample)

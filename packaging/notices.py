@@ -19,7 +19,7 @@ def notices(name,z):
         req=Requirement(dep)
         if not req.marker or req.marker.evaluate({"extra":""}):notices(req.name,z)
 with zipfile.ZipFile(sys.argv[1],"w",zipfile.ZIP_DEFLATED) as z:
-    for name in ("textual","reportlab","pyinstaller","sqlite3"):
+    for name in ("textual","reportlab","cryptography","pyinstaller","sqlite3"):
         if name!="sqlite3":notices(name,z)
     for path in (Path("/usr/share/doc/python3.12/copyright"),Path("/usr/share/doc/libsqlite3-0/copyright")):
         if path.exists():z.write(path,path.parent.name+"/COPYRIGHT")

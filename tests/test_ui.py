@@ -23,7 +23,8 @@ def test_start_runs_everything(monkeypatch, tmp_path):
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
             assert isinstance(app.screen, HomeScreen)
-            await pilot.click("#start")
+            await pilot.pause(0.5)
+            await pilot.press("s")
             for _ in range(100):
                 await pilot.pause(0.1)
                 if isinstance(app.screen, ResultsScreen):
@@ -78,7 +79,8 @@ def test_hanging_step_times_out_and_esc_cancels(monkeypatch, tmp_path):
         app = Desk(ws, "en")
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.press("down", "down", "down")  # focus stays on Start; profile Full
-            await pilot.click("#start")
+            await pilot.pause(0.5)
+            await pilot.press("s")
             for _ in range(60):
                 await pilot.pause(0.1)
                 if isinstance(app.screen, ResultsScreen):

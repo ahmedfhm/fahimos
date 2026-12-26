@@ -141,6 +141,9 @@ def run(a):
         return emit({"format":1,"audit":aid,"revision":s["revision"],"tasks":rows})
     raise ValueError("Unknown action")
 def main():
+    if len(sys.argv)>1 and sys.argv[1]=="sec":
+        from .security.cli import main as sec_main
+        raise SystemExit(sec_main(sys.argv[2:]))
     a=parser().parse_args()
     resolve(a)
     try: run(a)

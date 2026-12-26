@@ -20,7 +20,7 @@ Then start it:
 fahimos
 ```
 
-The installer downloads the single-file binary from the latest release, verifies its SHA-256 checksum and puts it in `~/.local/bin` (or `/usr/local/bin` when run as root). No Python, no dependencies. Prefer to look first? Download [`install.sh`](install.sh), read it, then run `sh install.sh`.
+The installer downloads the single-file binary from the latest release, verifies its SHA-256 checksum and puts it in `~/.local/bin` (or `/usr/local/bin` when run as root). It also adds that folder to your shell's PATH (`~/.profile`, `~/.bashrc`, `~/.zshrc`, fish), so the `fahimos` command works straight away — in an interactive terminal it opens a fresh shell for you. Set `FAHIMOS_NO_PATH=1` or `FAHIMOS_NO_SHELL=1` to skip either step. No Python, no dependencies. Prefer to look first? Download [`install.sh`](install.sh), read it, then run `sh install.sh`.
 
 <details>
 <summary>Other ways to install</summary>
@@ -52,6 +52,7 @@ pipx install git+https://github.com/ahmedfhm/fahimos
 | **Results** | Grouped into Problems, Check errors, Notices, Not checked and Passed, each with evidence and a next step. A Markdown + JSON report is written to `~/fahimos-reports`. |
 | **Checklists** | 138 items in 8 lists: a full security checklist (2FA, SSH & Termius, server, network, updates, logs, backups, web, Docker, people), Linux basics, backup & recovery, GDPR/DSGVO, NIS2, ISO 27001, incident response, accounts & access. Items the server check can verify tick themselves. |
 | **History & controls** | Every run is kept, and the BSI / ISO / GDPR / NIS2 controls it can observe are updated. |
+| **Security Center** | Continuous auditing and vulnerability management: 26 security tools (Trivy, Gitleaks, OSV-Scanner, Nuclei, Nmap, Lynis, Checkov…) behind isolated adapters, findings with permanent IDs and a verified lifecycle, MCP + HTTP API for Claude Code and Codex, SARIF/CycloneDX/SPDX/PDF exports. Press `x` or run `fahimos sec`. [Details](docs/security-center.md) |
 
 ![Results](docs/img/results.png)
 
@@ -62,6 +63,7 @@ pipx install git+https://github.com/ahmedfhm/fahimos
 | Key | Where | What |
 |---|---|---|
 | `s` | Dashboard | Start check |
+| `x` | Dashboard | Security Center (findings, audits, agents, reports) |
 | `l` | Dashboard | Checklists (`Space` ticks an item, `Tab` switches panel) |
 | `c` / `m` | Dashboard | Compliance controls / manual |
 | `e` | Results | Export the report again |
@@ -83,6 +85,7 @@ Yes, that is what it is built for. FAHIMOS OS only **reads**: files under `/etc`
 
 ## Documentation
 
+- [Security Center](docs/security-center.md) — tools, findings lifecycle, agents (MCP / API), exports, retention
 - [Handbook](docs/handbook.md) — commands, data locations, agents (Codex / Claude Code skills), building
 - [Security model](docs/security.md)
 - [Sources and licences](docs/third-party.md)
