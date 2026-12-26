@@ -1,0 +1,12 @@
+{
+  "system": "Demo Linux-01",
+  "backup": "Synthetic archive B",
+  "environment": "Isolated fixture",
+  "steps": "Restore fixture and compare row counts",
+  "target_minutes": 30,
+  "actual_minutes": 22,
+  "integrity": "Fixture counts match",
+  "issues": "None observed in exercise",
+  "decision": "pass",
+  "next_review": "2027-03-01"
+}

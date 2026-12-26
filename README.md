@@ -1,0 +1,94 @@
+# FAHIM<sub>OS</sub>
+
+**Server health, security checks and compliance checklists — in your terminal.**
+
+FAHIMOS OS shows how a Linux server is doing right now, finds common security problems with one button, and walks you through the checklists behind BSI IT-Grundschutz, ISO/IEC 27001, NIS2 and GDPR. It is written for people who are not security experts: every result comes with a plain sentence and a next step.
+
+![Dashboard](docs/img/dashboard.png)
+
+## Install
+
+On any Linux server (x86_64 or arm64):
+
+```sh
+curl -fsSL https://github.com/ahmedfhm/fahimos/releases/latest/download/install.sh | sh
+```
+
+Then start it:
+
+```sh
+fahimos
+```
+
+The installer downloads the single-file binary from the latest release, verifies its SHA-256 checksum and puts it in `~/.local/bin` (or `/usr/local/bin` when run as root). No Python, no dependencies. Prefer to look first? Download [`install.sh`](install.sh), read it, then run `sh install.sh`.
+
+<details>
+<summary>Other ways to install</summary>
+
+**Manual download**
+
+```sh
+curl -fLO https://github.com/ahmedfhm/fahimos/releases/latest/download/fahimos-linux-x86_64
+curl -fLO https://github.com/ahmedfhm/fahimos/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+install -m 755 fahimos-linux-x86_64 ~/.local/bin/fahimos
+```
+
+**From source** (Python 3.10+)
+
+```sh
+pipx install git+https://github.com/ahmedfhm/fahimos
+```
+
+**Uninstall:** `rm ~/.local/bin/fahimos` and, to delete your data, `rm -r ~/.local/share/fahimos ~/fahimos-reports`.
+</details>
+
+## What you get
+
+| | |
+|---|---|
+| **Live dashboard** | Processor, memory, internet traffic (↓ in / ↑ out) and disk, updated every second, each with a plain verdict such as *Calm — the processor has plenty of room*. |
+| **Start check** | One button runs every read-only check: updates, accounts, SSH (incl. 2FA and key types), firewall and open ports, brute-force protection, kernel hardening, AppArmor, auditd, certificates, backups, logging and Docker containers. |
+| **Results** | Grouped into Problems, Check errors, Notices, Not checked and Passed, each with evidence and a next step. A Markdown + JSON report is written to `~/fahimos-reports`. |
+| **Checklists** | 138 items in 8 lists: a full security checklist (2FA, SSH & Termius, server, network, updates, logs, backups, web, Docker, people), Linux basics, backup & recovery, GDPR/DSGVO, NIS2, ISO 27001, incident response, accounts & access. Items the server check can verify tick themselves. |
+| **History & controls** | Every run is kept, and the BSI / ISO / GDPR / NIS2 controls it can observe are updated. |
+
+![Results](docs/img/results.png)
+
+![Checklists](docs/img/checklists.png)
+
+## Using it
+
+| Key | Where | What |
+|---|---|---|
+| `s` | Dashboard | Start check |
+| `l` | Dashboard | Checklists (`Space` ticks an item, `Tab` switches panel) |
+| `c` / `m` | Dashboard | Compliance controls / manual |
+| `e` | Results | Export the report again |
+| `Esc` | Anywhere | Back / cancel a running check |
+| `q` | Anywhere | Quit |
+
+Some checks need root (empty passwords, every user's SSH keys). For those run `sudo fahimos`.
+
+Without a terminal UI:
+
+```sh
+fahimos check full          # or: system, access, network, docker
+fahimos check full --json   # machine-readable
+```
+
+## Is it safe to run on production?
+
+Yes, that is what it is built for. FAHIMOS OS only **reads**: files under `/etc`, `/proc`, `/sys`, `/run`, and `GET` requests to the local Docker socket. It starts no other programs, changes nothing, sends nothing over the network and has no telemetry. Results stay on the machine in `~/.local/share/fahimos`. Details in [docs/security.md](docs/security.md).
+
+## Documentation
+
+- [Handbook](docs/handbook.md) — commands, data locations, agents (Codex / Claude Code skills), building
+- [Security model](docs/security.md)
+- [Sources and licences](docs/third-party.md)
+
+Checklists and references help you review a system. They are not legal advice and not a certification.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE). The BSI Grundschutz++ selection in `fahimos/content/bsi.json` is CC BY-SA 4.0 ([details](docs/third-party.md)).

@@ -1,0 +1,1137 @@
+{
+ "format": "fahimos-checklists-v1",
+ "note": "Plain-language guidance written for FAHIMOS. References point to the official source. Not legal advice and not a certification.",
+ "lists": [
+  {
+   "id": "security",
+   "title": "Full security checklist",
+   "for": "Every server: everything in one list",
+   "ref": "BSI IT-Grundschutz · ISO/IEC 27001 · NIS2",
+   "items": [
+    {
+     "id": "2fa-ssh",
+     "section": "2FA",
+     "title": "SSH asks for a second factor",
+     "why": "A stolen key or laptop alone should not open the server.",
+     "how": "AuthenticationMethods publickey,keyboard-interactive + libpam-google-authenticator, or FIDO keys (ed25519-sk).",
+     "ref": "NIS2 Art. 21(2)(j) · BSI ORP.4",
+     "check": "SSH two-factor (2FA)"
+    },
+    {
+     "id": "2fa-hosting",
+     "section": "2FA",
+     "title": "Hosting / cloud panel has 2FA",
+     "why": "Whoever gets into the panel can reinstall or wipe the server.",
+     "how": "Turn on app-based 2FA or a security key in the provider's account settings.",
+     "ref": "NIS2 Art. 21(2)(j)"
+    },
+    {
+     "id": "2fa-dns",
+     "section": "2FA",
+     "title": "Domain registrar and DNS have 2FA",
+     "why": "A hijacked domain redirects your users and e-mail.",
+     "how": "Enable 2FA and registrar lock at the domain provider.",
+     "ref": "ISO 27001 A.8.5"
+    },
+    {
+     "id": "2fa-git",
+     "section": "2FA",
+     "title": "GitHub / Git hosting has 2FA",
+     "why": "Your code and deploy keys live there.",
+     "how": "Require 2FA for every member of the organisation.",
+     "ref": "ISO 27001 A.8.5"
+    },
+    {
+     "id": "2fa-mail",
+     "section": "2FA",
+     "title": "Admin e-mail accounts have 2FA",
+     "why": "Password resets for everything go to e-mail.",
+     "how": "2FA on the mailboxes that receive admin and reset mails.",
+     "ref": "ISO 27001 A.8.5"
+    },
+    {
+     "id": "2fa-apps",
+     "section": "2FA",
+     "title": "Admin web panels have 2FA",
+     "why": "App admin panels often have full data access.",
+     "how": "Enable 2FA/passkeys in your own admin portals and dashboards.",
+     "ref": "NIS2 Art. 21(2)(j)"
+    },
+    {
+     "id": "2fa-pm",
+     "section": "2FA",
+     "title": "Password manager has 2FA",
+     "why": "It holds the keys to everything else.",
+     "how": "Enable 2FA and a strong master password.",
+     "ref": "ISO 27001 A.5.17"
+    },
+    {
+     "id": "2fa-recovery",
+     "section": "2FA",
+     "title": "Recovery codes stored safely",
+     "why": "Losing the phone must not lock you out for good.",
+     "how": "Print or store recovery codes offline, away from the device.",
+     "ref": "BSI ORP.4"
+    },
+    {
+     "id": "ssh-keys",
+     "section": "SSH & Termius",
+     "title": "Login with SSH keys only",
+     "why": "Passwords get guessed by bots.",
+     "how": "PasswordAuthentication no.",
+     "ref": "BSI SYS.1.3",
+     "check": "Password login"
+    },
+    {
+     "id": "ssh-root",
+     "section": "SSH & Termius",
+     "title": "No direct root login",
+     "why": "Root is the first name attackers try.",
+     "how": "PermitRootLogin no.",
+     "ref": "BSI SYS.1.3",
+     "check": "Root login"
+    },
+    {
+     "id": "ssh-allow",
+     "section": "SSH & Termius",
+     "title": "Only named users may use SSH",
+     "why": "Limits who can even try.",
+     "how": "AllowUsers or AllowGroups in sshd_config.",
+     "ref": "BSI SYS.1.3",
+     "check": "SSH restricted to named users"
+    },
+    {
+     "id": "ssh-tries",
+     "section": "SSH & Termius",
+     "title": "Few login attempts per connection",
+     "why": "Slows down guessing.",
+     "how": "MaxAuthTries 3.",
+     "ref": "BSI SYS.1.3",
+     "check": "Login attempts per connection"
+    },
+    {
+     "id": "ssh-x11",
+     "section": "SSH & Termius",
+     "title": "No X11 forwarding",
+     "why": "Unneeded features are extra attack surface.",
+     "how": "X11Forwarding no.",
+     "ref": "BSI SYS.1.3",
+     "check": "X11 forwarding"
+    },
+    {
+     "id": "ssh-keytypes",
+     "section": "SSH & Termius",
+     "title": "Modern key types (ed25519)",
+     "why": "Old DSA and short RSA keys are weak.",
+     "how": "ssh-keygen -t ed25519; remove old keys.",
+     "ref": "BSI TR-02102",
+     "check": "Authorised SSH keys"
+    },
+    {
+     "id": "ssh-inventory",
+     "section": "SSH & Termius",
+     "title": "Every authorised key has a known owner",
+     "why": "Unknown keys mean unknown access.",
+     "how": "Review ~/.ssh/authorized_keys on each server; add a comment with the owner.",
+     "ref": "BSI ORP.4"
+    },
+    {
+     "id": "termius-2fa",
+     "section": "SSH & Termius",
+     "title": "Termius account protected with 2FA",
+     "why": "Termius syncs your hosts and keys between devices.",
+     "how": "Termius → Settings → Account → Two-factor authentication.",
+     "ref": "Termius / ISO 27001 A.8.5"
+    },
+    {
+     "id": "termius-lock",
+     "section": "SSH & Termius",
+     "title": "Termius app locked with PIN or biometrics",
+     "why": "A lost phone or unlocked laptop opens every saved server.",
+     "how": "Termius → Settings → Security → PIN / Face ID / fingerprint, auto-lock.",
+     "ref": "ISO 27001 A.8.1"
+    },
+    {
+     "id": "termius-passphrase",
+     "section": "SSH & Termius",
+     "title": "Keys in Termius have a passphrase or are hardware keys",
+     "why": "A copied key file is useless without the passphrase.",
+     "how": "Generate keys with a passphrase, or use FIDO2 / ed25519-sk keys.",
+     "ref": "BSI SYS.1.3"
+    },
+    {
+     "id": "termius-hostkeys",
+     "section": "SSH & Termius",
+     "title": "Host fingerprints checked on first connect",
+     "why": "Prevents connecting to a fake server (man-in-the-middle).",
+     "how": "Compare the fingerprint Termius shows with ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub.",
+     "ref": "BSI SYS.1.3"
+    },
+    {
+     "id": "termius-devices",
+     "section": "SSH & Termius",
+     "title": "Old devices removed from Termius",
+     "why": "Every logged-in device can open your vault.",
+     "how": "Termius → Account → Devices: remove phones and laptops you no longer use.",
+     "ref": "BSI ORP.4"
+    },
+    {
+     "id": "termius-team",
+     "section": "SSH & Termius",
+     "title": "Shared vaults only for shared servers",
+     "why": "Personal admin keys should not be visible to the whole team.",
+     "how": "Keep personal keys in the personal vault; share only what the team needs.",
+     "ref": "ISO 27001 A.5.15"
+    },
+    {
+     "id": "srv-uid0",
+     "section": "Server",
+     "title": "Only one all-powerful account",
+     "why": "Extra UID 0 accounts are hidden back doors.",
+     "how": "Remove extra UID 0 accounts.",
+     "ref": "BSI SYS.1.3",
+     "check": "Accounts with UID 0"
+    },
+    {
+     "id": "srv-admins",
+     "section": "Server",
+     "title": "Few administrators",
+     "why": "Each admin is a way in.",
+     "how": "Remove sudo from people who don't need it.",
+     "ref": "ISO 27001 A.8.2",
+     "check": "Administrators"
+    },
+    {
+     "id": "srv-emptypw",
+     "section": "Server",
+     "title": "No accounts without a password",
+     "why": "Anyone could log in as that user.",
+     "how": "passwd -l <user>.",
+     "ref": "BSI ORP.4",
+     "check": "Empty passwords"
+    },
+    {
+     "id": "srv-apparmor",
+     "section": "Server",
+     "title": "AppArmor switched on",
+     "why": "Limits what a hacked program can do.",
+     "how": "systemctl enable --now apparmor.",
+     "ref": "BSI SYS.1.3",
+     "check": "AppArmor"
+    },
+    {
+     "id": "srv-aslr",
+     "section": "Server",
+     "title": "Kernel protections on",
+     "why": "Makes many exploits fail.",
+     "how": "kernel.randomize_va_space=2 and the hardening sysctls.",
+     "ref": "BSI SYS.1.3",
+     "check": "Memory address randomisation (ASLR)"
+    },
+    {
+     "id": "srv-malware",
+     "section": "Server",
+     "title": "Malware / rootkit scanner runs weekly",
+     "why": "Finds known malware and tampering.",
+     "how": "apt install rkhunter (or lynis); weekly cron job.",
+     "ref": "BSI OPS.1.1.4",
+     "check": "Malware / rootkit scanner"
+    },
+    {
+     "id": "srv-time",
+     "section": "Server",
+     "title": "Clock synchronised",
+     "why": "Correct time for certificates and evidence.",
+     "how": "timedatectl set-ntp true.",
+     "ref": "BSI SYS.1.1",
+     "check": "Time synchronisation"
+    },
+    {
+     "id": "srv-disk",
+     "section": "Server",
+     "title": "Enough free disk space",
+     "why": "A full disk stops services.",
+     "how": "Clean up logs, images and old backups.",
+     "ref": "BSI SYS.1.1",
+     "check": "Disk usage"
+    },
+    {
+     "id": "net-fw",
+     "section": "Network",
+     "title": "Firewall on",
+     "why": "Blocks everything you did not open.",
+     "how": "ufw enable.",
+     "ref": "BSI NET.3.2",
+     "check": "Firewall"
+    },
+    {
+     "id": "net-ports",
+     "section": "Network",
+     "title": "Only needed ports open",
+     "why": "Forgotten services are easy targets.",
+     "how": "Close or firewall the rest.",
+     "ref": "BSI SYS.1.1",
+     "check": "Open ports"
+    },
+    {
+     "id": "net-bruteforce",
+     "section": "Network",
+     "title": "Brute-force protection",
+     "why": "Blocks repeated failed logins.",
+     "how": "fail2ban.",
+     "ref": "BSI SYS.1.3",
+     "check": "Brute-force protection"
+    },
+    {
+     "id": "net-syn",
+     "section": "Network",
+     "title": "SYN flood protection",
+     "why": "Keeps the server reachable under simple floods.",
+     "how": "net.ipv4.tcp_syncookies=1.",
+     "ref": "BSI NET.1.1",
+     "check": "SYN flood protection"
+    },
+    {
+     "id": "net-docker",
+     "section": "Network",
+     "title": "Containers not published on all interfaces",
+     "why": "Docker opens ports past ufw.",
+     "how": "Bind to 127.0.0.1 behind the reverse proxy.",
+     "ref": "BSI SYS.1.6",
+     "check": "Port published on all interfaces"
+    },
+    {
+     "id": "net-vpn",
+     "section": "Network",
+     "title": "Admin access through VPN or allow-list",
+     "why": "SSH and admin panels need not face the whole internet.",
+     "how": "WireGuard/Tailscale or IP allow-list for SSH and admin tools.",
+     "ref": "BSI NET.3.3"
+    },
+    {
+     "id": "upd-security",
+     "section": "Updates",
+     "title": "Security updates installed",
+     "why": "Most break-ins use known holes.",
+     "how": "apt upgrade regularly.",
+     "ref": "BSI OPS.1.1.3",
+     "check": "Pending updates"
+    },
+    {
+     "id": "upd-auto",
+     "section": "Updates",
+     "title": "Automatic security updates",
+     "why": "Fixes arrive without anyone logging in.",
+     "how": "unattended-upgrades.",
+     "ref": "BSI OPS.1.1.3",
+     "check": "Automatic security updates"
+    },
+    {
+     "id": "upd-reboot",
+     "section": "Updates",
+     "title": "Rebooted after kernel updates",
+     "why": "The new kernel needs a restart.",
+     "how": "Planned reboot.",
+     "ref": "BSI OPS.1.1.3",
+     "check": "Reboot required"
+    },
+    {
+     "id": "upd-images",
+     "section": "Updates",
+     "title": "Docker images rebuilt regularly",
+     "why": "Old images carry old vulnerabilities.",
+     "how": "Rebuild/pull images monthly; scan with Trivy.",
+     "ref": "BSI SYS.1.6"
+    },
+    {
+     "id": "log-persist",
+     "section": "Logs & monitoring",
+     "title": "Logs survive a reboot",
+     "why": "Needed to investigate incidents.",
+     "how": "Persistent journald.",
+     "ref": "BSI OPS.1.1.5",
+     "check": "Persistent logs"
+    },
+    {
+     "id": "log-audit",
+     "section": "Logs & monitoring",
+     "title": "Security audit log (auditd)",
+     "why": "Records logins and admin actions.",
+     "how": "apt install auditd.",
+     "ref": "BSI OPS.1.1.5",
+     "check": "Security audit log (auditd)"
+    },
+    {
+     "id": "log-alerts",
+     "section": "Logs & monitoring",
+     "title": "Someone gets alerted",
+     "why": "Problems at night should not wait until morning.",
+     "how": "Uptime monitor + alerts for disk, failed services, logins.",
+     "ref": "ISO 27001 A.8.16"
+    },
+    {
+     "id": "log-offsite",
+     "section": "Logs & monitoring",
+     "title": "Logs copied off the server",
+     "why": "An attacker deletes local logs first.",
+     "how": "Ship logs to another system.",
+     "ref": "BSI OPS.1.1.5"
+    },
+    {
+     "id": "bak-job",
+     "section": "Backups",
+     "title": "Automatic backups exist",
+     "why": "Data loss is the most common disaster.",
+     "how": "restic/borg/rclone to another location.",
+     "ref": "BSI CON.3",
+     "check": "Backup job found"
+    },
+    {
+     "id": "bak-offline",
+     "section": "Backups",
+     "title": "One copy offline or immutable",
+     "why": "Ransomware deletes reachable backups.",
+     "how": "Object lock or offline disk.",
+     "ref": "BSI CON.3"
+    },
+    {
+     "id": "bak-restore",
+     "section": "Backups",
+     "title": "Restore tested this year",
+     "why": "Only a restore proves the backup.",
+     "how": "Restore to a test machine and time it.",
+     "ref": "BSI CON.3"
+    },
+    {
+     "id": "web-cert",
+     "section": "Web & certificates",
+     "title": "Certificates valid and auto-renewed",
+     "why": "Expired certificates break the site and apps.",
+     "how": "certbot/ACME renew timer.",
+     "ref": "BSI APP.3.2",
+     "check": "Certificate expiry"
+    },
+    {
+     "id": "web-https",
+     "section": "Web & certificates",
+     "title": "HTTPS only, HSTS on",
+     "why": "Stops downgrade and sniffing.",
+     "how": "Redirect HTTP→HTTPS; Strict-Transport-Security header.",
+     "ref": "BSI APP.3.2"
+    },
+    {
+     "id": "web-headers",
+     "section": "Web & certificates",
+     "title": "Security headers set",
+     "why": "Protect users against common browser attacks.",
+     "how": "CSP, X-Frame-Options, Referrer-Policy.",
+     "ref": "BSI APP.3.1"
+    },
+    {
+     "id": "dock-health",
+     "section": "Docker",
+     "title": "All containers healthy",
+     "why": "A crashed service is an outage.",
+     "how": "Fix failing containers; add healthchecks.",
+     "ref": "BSI SYS.1.6",
+     "check": "Container status"
+    },
+    {
+     "id": "dock-priv",
+     "section": "Docker",
+     "title": "No privileged containers",
+     "why": "A privileged container is root on the host.",
+     "how": "Drop --privileged; add only needed capabilities.",
+     "ref": "BSI SYS.1.6",
+     "check": "Privileged container"
+    },
+    {
+     "id": "dock-socket",
+     "section": "Docker",
+     "title": "Docker socket mounted only where needed",
+     "why": "Access to the socket equals root.",
+     "how": "Remove /var/run/docker.sock mounts or use a socket proxy.",
+     "ref": "BSI SYS.1.6"
+    },
+    {
+     "id": "dock-secrets",
+     "section": "Docker",
+     "title": "Secrets not in images or compose files",
+     "why": "Leaked images leak passwords.",
+     "how": "Use env files with 600 permissions or Docker secrets.",
+     "ref": "BSI SYS.1.6"
+    },
+    {
+     "id": "ppl-leavers",
+     "section": "People",
+     "title": "Leavers lose access the same day",
+     "why": "Old accounts are a frequent risk.",
+     "how": "Offboarding checklist: accounts, keys, Termius, tokens.",
+     "ref": "BSI ORP.4"
+    },
+    {
+     "id": "ppl-training",
+     "section": "People",
+     "title": "Yearly security awareness",
+     "why": "Phishing is the most common entry point.",
+     "how": "Short yearly training.",
+     "ref": "NIS2 Art. 21(2)(g)"
+    },
+    {
+     "id": "ppl-incident",
+     "section": "People",
+     "title": "Incident plan and contacts ready",
+     "why": "Fast reaction limits damage.",
+     "how": "See the Incident response checklist.",
+     "ref": "BSI DER.2.1"
+    },
+    {
+     "id": "ppl-review",
+     "section": "People",
+     "title": "Quarterly access review",
+     "why": "Catches forgotten accounts and keys.",
+     "how": "Review admins, SSH keys, Termius devices, API tokens.",
+     "ref": "ISO 27001 A.5.18"
+    }
+   ]
+  },
+  {
+   "id": "linux",
+   "title": "Linux server basics",
+   "for": "Everyone who runs a server",
+   "ref": "BSI IT-Grundschutz SYS.1.1 / SYS.1.3",
+   "items": [
+    {
+     "id": "fw",
+     "title": "Firewall is switched on",
+     "why": "Without a firewall every service you start is reachable from the internet.",
+     "how": "ufw allow OpenSSH, then ufw enable. Allow only the ports you need.",
+     "ref": "BSI NET.3.2 · SYS.1.3",
+     "check": "Firewall"
+    },
+    {
+     "id": "ports",
+     "title": "Only the needed ports are open",
+     "why": "Every open port is a door. Forgotten test services are a common way in.",
+     "how": "Look at Open ports in the server check; close or firewall the rest.",
+     "ref": "BSI SYS.1.1",
+     "check": "Open ports"
+    },
+    {
+     "id": "sshkeys",
+     "title": "SSH uses keys, not passwords",
+     "why": "Passwords can be guessed by bots that try thousands per hour.",
+     "how": "Put your public key in ~/.ssh/authorized_keys, then set PasswordAuthentication no.",
+     "ref": "BSI SYS.1.3",
+     "check": "Password login"
+    },
+    {
+     "id": "noroot",
+     "title": "Root cannot log in over SSH",
+     "why": "Root is the name every attacker tries first.",
+     "how": "Set PermitRootLogin no and use sudo from a personal account.",
+     "ref": "BSI SYS.1.3",
+     "check": "Root login"
+    },
+    {
+     "id": "bruteforce",
+     "title": "Brute-force protection is running",
+     "why": "Blocks addresses that keep failing to log in.",
+     "how": "apt install fail2ban; systemctl enable --now fail2ban.",
+     "ref": "BSI SYS.1.3",
+     "check": "Brute-force protection"
+    },
+    {
+     "id": "updates",
+     "title": "Security updates are installed",
+     "why": "Most break-ins use holes that already have a fix.",
+     "how": "apt update && apt upgrade in a planned window.",
+     "ref": "BSI OPS.1.1.3",
+     "check": "Pending updates"
+    },
+    {
+     "id": "autoupd",
+     "title": "Automatic security updates are on",
+     "why": "Fixes arrive even when nobody remembers to log in.",
+     "how": "apt install unattended-upgrades; dpkg-reconfigure unattended-upgrades.",
+     "ref": "BSI OPS.1.1.3",
+     "check": "Automatic security updates"
+    },
+    {
+     "id": "reboot",
+     "title": "Rebooted after kernel updates",
+     "why": "A new kernel only protects you after a restart.",
+     "how": "Plan a short reboot when /var/run/reboot-required exists.",
+     "ref": "BSI OPS.1.1.3",
+     "check": "Reboot required"
+    },
+    {
+     "id": "uid0",
+     "title": "Only one all-powerful account",
+     "why": "Extra UID 0 accounts are a classic hidden back door.",
+     "how": "Remove or rename every UID 0 account except root.",
+     "ref": "BSI SYS.1.3",
+     "check": "Accounts with UID 0"
+    },
+    {
+     "id": "logs",
+     "title": "Logs are kept after a reboot",
+     "why": "Without logs you cannot find out what happened.",
+     "how": "mkdir /var/log/journal or set Storage=persistent in journald.conf.",
+     "ref": "BSI OPS.1.1.5",
+     "check": "Persistent logs"
+    },
+    {
+     "id": "time",
+     "title": "The clock is synchronised",
+     "why": "Wrong time breaks certificates and makes logs useless as evidence.",
+     "how": "timedatectl set-ntp true.",
+     "ref": "BSI SYS.1.1",
+     "check": "Time synchronisation"
+    },
+    {
+     "id": "space",
+     "title": "There is free disk space",
+     "why": "A full disk stops databases and logging.",
+     "how": "Remove old logs, unused Docker images (docker system prune), old backups.",
+     "ref": "BSI SYS.1.1",
+     "check": "Disk usage"
+    }
+   ]
+  },
+  {
+   "id": "backup",
+   "title": "Backup & recovery",
+   "for": "Anyone whose data matters",
+   "ref": "BSI CON.3 · ISO/IEC 27001 A.8.13 · GDPR Art. 32(1)(c)",
+   "items": [
+    {
+     "id": "plan",
+     "title": "A written backup plan exists",
+     "why": "Everyone must know what is saved, how often and for how long.",
+     "how": "One page: systems, frequency, retention, who is responsible.",
+     "ref": "BSI CON.3"
+    },
+    {
+     "id": "auto",
+     "title": "Backups run automatically",
+     "why": "Manual backups get forgotten exactly when you need them.",
+     "how": "Schedule them (cron, systemd timer or backup tool).",
+     "ref": "BSI CON.3"
+    },
+    {
+     "id": "321",
+     "title": "3-2-1: three copies, two media, one off-site",
+     "why": "Fire, theft or ransomware can destroy everything in one place.",
+     "how": "Keep at least one copy in another location or offline.",
+     "ref": "BSI CON.3"
+    },
+    {
+     "id": "offline",
+     "title": "One copy cannot be changed by the server",
+     "why": "Ransomware deletes or encrypts every backup it can reach.",
+     "how": "Offline disk, immutable/object-lock storage, or pull-based backups.",
+     "ref": "BSI CON.3"
+    },
+    {
+     "id": "encrypt",
+     "title": "Backups are encrypted",
+     "why": "A stolen backup is a data breach.",
+     "how": "Encrypt before upload; store the key separately and safely.",
+     "ref": "GDPR Art. 32 · BSI CON.1"
+    },
+    {
+     "id": "monitor",
+     "title": "Someone is told when a backup fails",
+     "why": "Silent failures are discovered only on the day of disaster.",
+     "how": "Alert by e-mail or chat on failure and on missing backups.",
+     "ref": "BSI CON.3"
+    },
+    {
+     "id": "restore",
+     "title": "A restore was tested in the last 12 months",
+     "why": "A backup is only proven once you have restored from it.",
+     "how": "Restore to a separate machine, time it and write down the result.",
+     "ref": "BSI CON.3 · ISO A.8.13"
+    },
+    {
+     "id": "rto",
+     "title": "Recovery targets are agreed",
+     "why": "Decides how much data you may lose (RPO) and how long you may be down (RTO).",
+     "how": "Agree both numbers with the people who depend on the system.",
+     "ref": "BSI CON.3 · ISO A.5.30"
+    },
+    {
+     "id": "steps",
+     "title": "Restore steps are written down",
+     "why": "In a crisis the expert may be unavailable.",
+     "how": "Step-by-step guide stored outside the server it describes.",
+     "ref": "BSI CON.3"
+    }
+   ]
+  },
+  {
+   "id": "gdpr",
+   "title": "GDPR / DSGVO",
+   "for": "Anyone who stores personal data",
+   "ref": "Regulation (EU) 2016/679",
+   "items": [
+    {
+     "id": "ropa",
+     "title": "Record of processing activities",
+     "why": "Required list of what personal data you process, why and for how long.",
+     "how": "One entry per process: purpose, data, people, recipients, deletion period.",
+     "ref": "GDPR Art. 30"
+    },
+    {
+     "id": "basis",
+     "title": "Legal basis for every processing",
+     "why": "Processing without a legal basis is unlawful.",
+     "how": "Note consent, contract, legal obligation or legitimate interest per process.",
+     "ref": "GDPR Art. 6"
+    },
+    {
+     "id": "notice",
+     "title": "Privacy notice is published",
+     "why": "People must be told what happens with their data.",
+     "how": "Privacy policy on the website and where data is collected.",
+     "ref": "GDPR Art. 13 / 14"
+    },
+    {
+     "id": "dpa",
+     "title": "Contracts with processors (AVV/DPA)",
+     "why": "Hosting, mail or payment providers process data on your behalf.",
+     "how": "Signed data processing agreement with each provider.",
+     "ref": "GDPR Art. 28"
+    },
+    {
+     "id": "toms",
+     "title": "Technical and organisational measures documented",
+     "why": "You must show how the data is protected.",
+     "how": "Describe access control, encryption, backups, updates. The server check helps.",
+     "ref": "GDPR Art. 32"
+    },
+    {
+     "id": "breach",
+     "title": "Data breach procedure (72 hours)",
+     "why": "Breaches must usually be reported to the authority within 72 hours.",
+     "how": "Who decides, who reports, template ready, contact of the authority.",
+     "ref": "GDPR Art. 33 / 34"
+    },
+    {
+     "id": "rights",
+     "title": "Process for access and deletion requests",
+     "why": "People can ask for a copy of their data or its deletion; one month to answer.",
+     "how": "Contact address, responsible person, how to find and export data.",
+     "ref": "GDPR Art. 12, 15–22"
+    },
+    {
+     "id": "dpo",
+     "title": "Data protection officer checked",
+     "why": "Required in some cases (in Germany generally from 20 people regularly processing personal data).",
+     "how": "Check the criteria; appoint and register the DPO if required.",
+     "ref": "GDPR Art. 37 · BDSG § 38"
+    },
+    {
+     "id": "dpia",
+     "title": "Impact assessment for high-risk processing",
+     "why": "Needed for e.g. large-scale sensitive data or systematic monitoring (cameras).",
+     "how": "Check the authority's list; document the assessment.",
+     "ref": "GDPR Art. 35"
+    },
+    {
+     "id": "delete",
+     "title": "Deletion concept",
+     "why": "Data may not be kept longer than needed.",
+     "how": "Retention period per data type and an automatic or scheduled deletion.",
+     "ref": "GDPR Art. 5(1)(e), 17"
+    },
+    {
+     "id": "transfer",
+     "title": "Transfers outside the EU checked",
+     "why": "US or other non-EU providers need a legal transfer mechanism.",
+     "how": "Check adequacy decision or standard contractual clauses per provider.",
+     "ref": "GDPR Art. 44 ff."
+    }
+   ]
+  },
+  {
+   "id": "nis2",
+   "title": "NIS2",
+   "for": "Medium and large organisations in covered sectors",
+   "ref": "Directive (EU) 2022/2555 · BSIG",
+   "items": [
+    {
+     "id": "scope",
+     "title": "Applicability determined",
+     "why": "NIS2 covers many sectors from medium size upward; the duties depend on it.",
+     "how": "Check sector, size and the national law (BSIG); document the result.",
+     "ref": "NIS2 Art. 2–3 · BSIG § 28"
+    },
+    {
+     "id": "register",
+     "title": "Registered with the authority if required",
+     "why": "Covered entities must register within the national deadline.",
+     "how": "Register with the BSI where the national law requires it.",
+     "ref": "BSIG"
+    },
+    {
+     "id": "mgmt",
+     "title": "Management approves and oversees security",
+     "why": "Management is personally responsible and must be trained.",
+     "how": "Formal approval of the measures; training for the management.",
+     "ref": "NIS2 Art. 20"
+    },
+    {
+     "id": "risk",
+     "title": "Risk analysis and security policies",
+     "why": "Measures must fit the risks.",
+     "how": "List assets and threats, rate them, write the policies.",
+     "ref": "NIS2 Art. 21(2)(a)"
+    },
+    {
+     "id": "incident",
+     "title": "Incident handling",
+     "why": "You must detect, handle and recover from incidents.",
+     "how": "See the Incident response checklist.",
+     "ref": "NIS2 Art. 21(2)(b)"
+    },
+    {
+     "id": "bcm",
+     "title": "Business continuity and backups",
+     "why": "Critical services must survive a major outage.",
+     "how": "Backup & recovery checklist plus a crisis plan.",
+     "ref": "NIS2 Art. 21(2)(c)"
+    },
+    {
+     "id": "supply",
+     "title": "Supply-chain security",
+     "why": "Attacks often come through suppliers and service providers.",
+     "how": "Security requirements in contracts; review critical suppliers.",
+     "ref": "NIS2 Art. 21(2)(d)"
+    },
+    {
+     "id": "vuln",
+     "title": "Secure acquisition, development and vulnerability handling",
+     "why": "Known holes must be found and fixed in time.",
+     "how": "Patch process, vulnerability scanning, secure development rules.",
+     "ref": "NIS2 Art. 21(2)(e)"
+    },
+    {
+     "id": "effect",
+     "title": "Effectiveness of the measures is assessed",
+     "why": "Measures on paper are not enough.",
+     "how": "Regular checks, audits, FAHIMOS runs and reviews.",
+     "ref": "NIS2 Art. 21(2)(f)"
+    },
+    {
+     "id": "hygiene",
+     "title": "Cyber hygiene and training",
+     "why": "People are the most common entry point (phishing).",
+     "how": "Yearly awareness training; basic rules for everyone.",
+     "ref": "NIS2 Art. 21(2)(g)"
+    },
+    {
+     "id": "crypto",
+     "title": "Cryptography and encryption",
+     "why": "Protects data in transit and at rest.",
+     "how": "HTTPS everywhere, encrypted backups and disks, key management.",
+     "ref": "NIS2 Art. 21(2)(h)"
+    },
+    {
+     "id": "access",
+     "title": "HR security, access control and asset management",
+     "why": "Only the right people should reach the right systems.",
+     "how": "See the Accounts & access checklist; keep an asset inventory.",
+     "ref": "NIS2 Art. 21(2)(i)"
+    },
+    {
+     "id": "mfa",
+     "title": "Multi-factor authentication",
+     "why": "A stolen password alone is no longer enough.",
+     "how": "MFA for admin, remote access, e-mail and cloud consoles.",
+     "ref": "NIS2 Art. 21(2)(j)"
+    },
+    {
+     "id": "report",
+     "title": "Reporting: 24 h warning, 72 h notification, 1 month final report",
+     "why": "Significant incidents must be reported in stages.",
+     "how": "Prepare templates, contacts and who decides.",
+     "ref": "NIS2 Art. 23"
+    }
+   ]
+  },
+  {
+   "id": "iso27001",
+   "title": "ISO/IEC 27001:2022 essentials",
+   "for": "Organisations building an ISMS or preparing for certification",
+   "ref": "ISO/IEC 27001:2022 (DIN EN ISO/IEC 27001:2024)",
+   "items": [
+    {
+     "id": "scope",
+     "title": "ISMS scope defined",
+     "why": "Decides which locations, systems and teams are covered.",
+     "how": "Write the scope with interfaces and exclusions.",
+     "ref": "ISO 27001 cl. 4.3"
+    },
+    {
+     "id": "policy",
+     "title": "Information security policy",
+     "why": "Top management's commitment and direction.",
+     "how": "Short policy approved and communicated.",
+     "ref": "ISO 27001 cl. 5.2"
+    },
+    {
+     "id": "roles",
+     "title": "Roles and responsibilities assigned",
+     "why": "Someone must own each task.",
+     "how": "Name the ISMS owner and the control owners.",
+     "ref": "ISO 27001 cl. 5.3"
+    },
+    {
+     "id": "riskassess",
+     "title": "Risk assessment done",
+     "why": "Basis for every control decision.",
+     "how": "Method, criteria, risk register.",
+     "ref": "ISO 27001 cl. 6.1.2"
+    },
+    {
+     "id": "soa",
+     "title": "Risk treatment plan and Statement of Applicability",
+     "why": "Shows which Annex A controls apply and why.",
+     "how": "SoA with justification for each of the 93 controls.",
+     "ref": "ISO 27001 cl. 6.1.3"
+    },
+    {
+     "id": "objectives",
+     "title": "Security objectives set",
+     "why": "Measurable goals show progress.",
+     "how": "Objectives with owner, deadline and measurement.",
+     "ref": "ISO 27001 cl. 6.2"
+    },
+    {
+     "id": "aware",
+     "title": "Competence and awareness",
+     "why": "People must know their part.",
+     "how": "Training plan and records.",
+     "ref": "ISO 27001 cl. 7.2 / 7.3"
+    },
+    {
+     "id": "docs",
+     "title": "Documented information controlled",
+     "why": "Auditors need current, approved documents.",
+     "how": "Versioning, approval and storage rules.",
+     "ref": "ISO 27001 cl. 7.5"
+    },
+    {
+     "id": "assets",
+     "title": "Asset inventory",
+     "why": "You cannot protect what you do not know.",
+     "how": "List of systems, data and owners.",
+     "ref": "ISO 27001 A.5.9"
+    },
+    {
+     "id": "access",
+     "title": "Access control",
+     "why": "Least privilege limits damage.",
+     "how": "See the Accounts & access checklist.",
+     "ref": "ISO 27001 A.5.15–A.5.18"
+    },
+    {
+     "id": "supplier",
+     "title": "Supplier security",
+     "why": "Suppliers often hold your data.",
+     "how": "Requirements and reviews for key suppliers.",
+     "ref": "ISO 27001 A.5.19–A.5.22"
+    },
+    {
+     "id": "incident",
+     "title": "Incident management",
+     "why": "Prepared teams recover faster.",
+     "how": "See the Incident response checklist.",
+     "ref": "ISO 27001 A.5.24–A.5.28"
+    },
+    {
+     "id": "backup",
+     "title": "Backups",
+     "why": "Recover from loss or ransomware.",
+     "how": "See the Backup & recovery checklist.",
+     "ref": "ISO 27001 A.8.13"
+    },
+    {
+     "id": "logging",
+     "title": "Logging and monitoring",
+     "why": "Detect and investigate events.",
+     "how": "Central logs, retention, alerts.",
+     "ref": "ISO 27001 A.8.15 / A.8.16"
+    },
+    {
+     "id": "vuln",
+     "title": "Technical vulnerability management",
+     "why": "Known holes are the easiest way in.",
+     "how": "Patch process and regular scans (FAHIMOS server check).",
+     "ref": "ISO 27001 A.8.8"
+    },
+    {
+     "id": "audit",
+     "title": "Internal audit",
+     "why": "Checks that the ISMS works as intended.",
+     "how": "Audit programme at least yearly.",
+     "ref": "ISO 27001 cl. 9.2"
+    },
+    {
+     "id": "review",
+     "title": "Management review",
+     "why": "Management decides on improvements and resources.",
+     "how": "Yearly review with minutes.",
+     "ref": "ISO 27001 cl. 9.3"
+    },
+    {
+     "id": "improve",
+     "title": "Nonconformities and corrective actions",
+     "why": "Problems must be fixed at the root.",
+     "how": "Log, analyse, fix, verify.",
+     "ref": "ISO 27001 cl. 10.2"
+    }
+   ]
+  },
+  {
+   "id": "incident",
+   "title": "Incident response",
+   "for": "Everyone: be ready before something happens",
+   "ref": "BSI DER.2.1 · ISO/IEC 27001 A.5.24–A.5.28",
+   "items": [
+    {
+     "id": "contacts",
+     "title": "Emergency contact list",
+     "why": "In a crisis nobody should search for phone numbers.",
+     "how": "IT, management, DPO, hosting provider, police cybercrime, authority. Keep it offline too.",
+     "ref": "BSI DER.2.1"
+    },
+    {
+     "id": "levels",
+     "title": "Severity levels defined",
+     "why": "Not every alert is a crisis; decide in advance what is.",
+     "how": "e.g. Low / High / Critical with examples and who to call.",
+     "ref": "BSI DER.2.1"
+    },
+    {
+     "id": "detect",
+     "title": "Problems are detected",
+     "why": "You can only react to what you notice.",
+     "how": "Monitoring and alerts for outages, failed logins, full disks.",
+     "ref": "ISO 27001 A.8.16"
+    },
+    {
+     "id": "first",
+     "title": "First steps written down",
+     "why": "The first minutes decide the damage.",
+     "how": "Isolate the system (unplug network, do not power off), keep evidence, write down times.",
+     "ref": "BSI DER.2.1"
+    },
+    {
+     "id": "deadlines",
+     "title": "Reporting deadlines known",
+     "why": "GDPR 72 h; NIS2 24 h / 72 h / 1 month.",
+     "how": "Put the deadlines and templates next to the contact list.",
+     "ref": "GDPR Art. 33 · NIS2 Art. 23"
+    },
+    {
+     "id": "comms",
+     "title": "Communication prepared",
+     "why": "Clear words for staff, customers and press avoid panic.",
+     "how": "Short templates; one person speaks for the organisation.",
+     "ref": "BSI DER.2.1"
+    },
+    {
+     "id": "recover",
+     "title": "Recovery and lessons learned",
+     "why": "Prevent the same incident from happening again.",
+     "how": "Restore from clean backups, change passwords, write a short report.",
+     "ref": "ISO 27001 A.5.27"
+    },
+    {
+     "id": "drill",
+     "title": "Practised once a year",
+     "why": "A plan nobody has tried usually fails.",
+     "how": "One-hour table-top exercise with a realistic scenario.",
+     "ref": "BSI DER.2.1"
+    }
+   ]
+  },
+  {
+   "id": "access",
+   "title": "Accounts & access",
+   "for": "Anyone with more than one admin or user",
+   "ref": "BSI ORP.4 · ISO/IEC 27001 A.5.15–A.5.18 · NIS2 Art. 21(2)(i)(j)",
+   "items": [
+    {
+     "id": "personal",
+     "title": "Personal accounts, no shared logins",
+     "why": "Shared accounts make it impossible to know who did what.",
+     "how": "One account per person; disable generic accounts.",
+     "ref": "BSI ORP.4",
+     "check": "Accounts that can log in"
+    },
+    {
+     "id": "least",
+     "title": "Least privilege",
+     "why": "Fewer admins means less damage if one account is stolen.",
+     "how": "Give sudo/admin only to people who need it.",
+     "ref": "ISO 27001 A.8.2",
+     "check": "Administrators"
+    },
+    {
+     "id": "mfa",
+     "title": "MFA for admins and remote access",
+     "why": "Stops most attacks with stolen passwords.",
+     "how": "MFA on VPN, SSH bastion, hosting panel, e-mail, Git.",
+     "ref": "NIS2 Art. 21(2)(j) · ISO A.8.5"
+    },
+    {
+     "id": "nopw",
+     "title": "No account without a password",
+     "why": "Anyone could log in as that user.",
+     "how": "passwd -l for unused accounts.",
+     "ref": "BSI ORP.4",
+     "check": "Empty passwords"
+    },
+    {
+     "id": "leavers",
+     "title": "Leavers lose access the same day",
+     "why": "Former staff accounts are a frequent risk.",
+     "how": "Checklist for leaving: accounts, keys, tokens, shared passwords.",
+     "ref": "BSI ORP.4 · ISO A.5.18"
+    },
+    {
+     "id": "joiners",
+     "title": "Joiner / mover process",
+     "why": "Rights pile up when people change roles.",
+     "how": "Request and approval for each new right; remove old ones.",
+     "ref": "ISO A.5.18"
+    },
+    {
+     "id": "reviewaccess",
+     "title": "Admin rights reviewed every quarter",
+     "why": "Catches forgotten accounts and keys.",
+     "how": "Go through admins, SSH keys and API tokens; remove what is unused.",
+     "ref": "ISO A.5.18"
+    },
+    {
+     "id": "passwords",
+     "title": "Password manager in use",
+     "why": "Long unique passwords are only practical with a manager.",
+     "how": "Team password manager; no passwords in chats or files.",
+     "ref": "ISO A.5.17"
+    },
+    {
+     "id": "sshinv",
+     "title": "SSH keys are known and owned",
+     "why": "Old keys in authorized_keys give silent access.",
+     "how": "List keys per server with their owner; remove unknown ones.",
+     "ref": "BSI SYS.1.3"
+    }
+   ]
+  }
+ ]
+}
