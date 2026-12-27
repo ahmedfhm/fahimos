@@ -1,5 +1,5 @@
 """Shared terminal colours."""
-BG, PANEL, SOFT, LINE = "#071426", "#0c203c", "#122f55", "#31527e"
+BG, PANEL, SOFT, LINE = "#000000", "#000000", "#171717", "#39485c"
 TEXT, MUTED = "#f4f8ff", "#adc3df"
-BLUE, SKY, DEEP = "#56aaff", "#94ceff", "#1a4579"
-NAVY, ORANGE, RED = "#0d346b", "#ffad54", "#ff8080"
+BLUE, SKY, DEEP = "#56aaff", "#94ceff", "#303030"
+ORANGE, RED = "#ffad54", "#ff8080"
