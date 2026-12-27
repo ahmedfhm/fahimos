@@ -81,7 +81,7 @@ fahimos check full --json   # machine-readable
 
 ## Is it safe to run on production?
 
-Yes, that is what it is built for. FAHIMOS OS only **reads**: files under `/etc`, `/proc`, `/sys`, `/run`, and `GET` requests to the local Docker socket. It starts no other programs, changes nothing, sends nothing over the network and has no telemetry. Results stay on the machine in `~/.local/share/fahimos`. Details in [docs/security.md](docs/security.md).
+The built-in server check reads local configuration, socket bindings and Docker state. It keeps results on the machine. Optional integrations add dated evidence for weekly host audits, restore tests, upload scanning and the certificates actually served by your proxy. The Security Center runs tools against its configured scope. See the [security model and setup examples](docs/security.md).
 
 ## Documentation
 

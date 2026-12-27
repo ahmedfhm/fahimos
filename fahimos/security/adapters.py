@@ -95,6 +95,10 @@ def _cvss_from_vector(vector):
 
 
 # ===================================================================== builtin
+def check_rule(check):
+    return f"{check['category']}:{check['title']}:{check['target']}"
+
+
 def parse_fahimos(checks, target):
     """Built-in checks (fahimos.checks) → findings. Only problems, notices and errors become findings."""
     sev = {"fail": "high", "warn": "medium", "error": "low"}
@@ -102,12 +106,12 @@ def parse_fahimos(checks, target):
     for c in checks:
         if c["status"] not in sev:
             continue
-        out.append(F("fahimos", target, c["title"], rule=f"{c['category']}:{c['title']}:{c['target']}",
+        out.append(F("fahimos", target, c["title"], rule=check_rule(c),
                      category="infrastructure" if c["category"] != "docker" else "container",
                      description=f"{c['title']} on {c['target']}", evidence=c["evidence"],
                      severity=sev[c["status"]], confidence="high" if c["status"] != "error" else "low",
                      recommendation=c.get("remediation") or "Review the configuration.",
-                     key=f"fahimos:{c['category']}:{c['title']}:{c['target']}"))
+                     key="fahimos:" + check_rule(c)))
     return out
 
 

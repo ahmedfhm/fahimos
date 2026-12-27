@@ -229,13 +229,13 @@
      "check": "Memory address randomisation (ASLR)"
     },
     {
-     "id": "srv-malware",
+     "id": "srv-configuration-audit",
      "section": "Server",
-     "title": "Malware / rootkit scanner runs weekly",
-     "why": "Finds known malware and tampering.",
-     "how": "apt install rkhunter (or lynis); weekly cron job.",
+     "title": "Host configuration audited this week",
+     "why": "A recent host audit helps track configuration changes.",
+     "how": "Schedule a weekly Lynis audit and review its findings.",
      "ref": "BSI OPS.1.1.4",
-     "check": "Malware / rootkit scanner"
+     "check": "Last host configuration audit"
     },
     {
      "id": "srv-time",
@@ -380,7 +380,7 @@
     {
      "id": "bak-job",
      "section": "Backups",
-     "title": "Automatic backups exist",
+     "title": "Backup job configuration found",
      "why": "Data loss is the most common disaster.",
      "how": "restic/borg/rclone to another location.",
      "ref": "BSI CON.3",
@@ -397,15 +397,16 @@
     {
      "id": "bak-restore",
      "section": "Backups",
-     "title": "Restore tested this year",
+     "title": "Restore test is current",
      "why": "Only a restore proves the backup.",
-     "how": "Restore to a test machine and time it.",
-     "ref": "BSI CON.3"
+     "how": "Restore to a test machine, verify integrity and report the result.",
+     "ref": "BSI CON.3",
+     "check": "Restore tested"
     },
     {
      "id": "web-cert",
      "section": "Web & certificates",
-     "title": "Certificates valid and auto-renewed",
+     "title": "Local certificate files have at least 21 days remaining",
      "why": "Expired certificates break the site and apps.",
      "how": "certbot/ACME renew timer.",
      "ref": "BSI APP.3.2",

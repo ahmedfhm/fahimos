@@ -2,6 +2,7 @@
 import datetime as dt
 import json
 import socket
+import tempfile
 import sqlite3
 import uuid
 from pathlib import Path
@@ -93,10 +94,22 @@ def markdown(run, checks):
     return "\n".join(lines)
 
 
+def write_private(path, body):
+    """Replace even an existing export atomically with an owner-only file."""
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(body)
+            f.close()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
 def export(run, checks, folder):
     folder = Path(folder).expanduser()
-    folder.mkdir(parents=True, exist_ok=True)
-    base = folder / f"fahimos-{run['host']}-{run['started'][:19].replace(':', '').replace('T', '-')}"
-    base.with_suffix(".md").write_text(markdown(run, checks))
-    base.with_suffix(".json").write_text(json.dumps({"format": 1, "run": run, "checks": checks}, ensure_ascii=False, indent=2))
-    return str(base.with_suffix(".md"))
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    base = folder / f"fahimos-{run['host']}-{run['started'][:19].replace(':', '').replace('T', '-')}-{run['id']}"
+    write_private(Path(str(base) + ".md"), markdown(run, checks))
+    write_private(Path(str(base) + ".json"), json.dumps({"format": 1, "run": run, "checks": checks}, ensure_ascii=False, indent=2))
+    return str(base) + ".md"

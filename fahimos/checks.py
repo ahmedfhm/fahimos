@@ -5,11 +5,15 @@ Docker socket. No network access, no subprocesses, nothing is changed.
 Every check returns category, target, title, status, evidence, remediation.
 Status is one of fail, error, warn, skip, pass.
 """
+import datetime as dt
 import http.client
 import json
 import os
+import re
 import socket
 from pathlib import Path
+
+from .audit_evidence import bind_scope, job_result, lynis_result, served_certificates, wireguard_addresses
 
 STATUS_ORDER = ["fail", "error", "warn", "skip", "pass"]
 STATUS_LABELS = {"fail": "Problems", "error": "Check errors", "warn": "Notices", "skip": "Not checked", "pass": "Passed"}
@@ -120,17 +124,22 @@ def system(root):
 def updates(root):
     out = []
     try:
-        msg = text(root, "var/lib/update-notifier/updates-available")
-        nums = {}
-        for line in msg.splitlines():
-            words = line.split()
-            if words and words[0].isdigit():
-                nums["security" if "security" in line else "total"] = int(words[0])
-        sec, total = nums.get("security", 0), nums.get("total", 0)
-        status = "fail" if sec else "warn" if total else "pass"
+        path = root / "var/lib/update-notifier/updates-available"
+        msg = path.read_text(errors="replace")
+        total = re.search(r"^(\d+) updates? can be (?:applied|installed)", msg, re.M | re.I)
+        security = re.search(r"^(\d+) (?:of these updates? (?:is|are) (?:a )?(?:standard )?security updates?|(?:standard )?security updates? can be (?:applied|installed))", msg, re.M | re.I)
+        total_n = int(total[1]) if total else None
+        sec = int(security[1]) if security else None
+        stamp = dt.datetime.fromtimestamp(path.stat().st_mtime, dt.timezone.utc)
+        age = dt.datetime.now(dt.timezone.utc) - stamp
+        status = "fail" if sec else "warn" if total_n else "pass" if total_n == 0 else "skip"
+        if status == "pass" and (age > dt.timedelta(days=7) or age < dt.timedelta(0)):
+            status = "warn"
+        count = f"{total_n} updates available" if total_n is not None else "Total not reported"
+        breakdown = f"{sec} security" if sec is not None else "security breakdown not reported"
         out.append(C("updates", "apt", "Pending updates", status,
-                     f"{total} updates available, {sec} security · from update-notifier",
-                     "" if status == "pass" else "Run apt update && apt upgrade in a maintenance window."))
+                     f"{count}, {breakdown} · update-notifier cache dated {stamp:%Y-%m-%d %H:%M UTC}",
+                     "" if status == "pass" else "Refresh the package inventory before planning maintenance."))
     except OSError:
         out.append(C("updates", "apt", "Pending updates", "skip", "update-notifier data not available",
                      "Check with apt list --upgradable."))
@@ -176,7 +185,7 @@ def accounts(root):
                      "Lock these accounts (passwd -l)." if empty else ""))
     except OSError:
         out.append(C("accounts", "/etc/shadow", "Empty passwords", "skip", "Needs root to read /etc/shadow",
-                     "Run fahimos with sudo for this check."))
+                     "Have an authorised operator verify empty password fields locally."))
     return out
 
 
@@ -204,7 +213,7 @@ def sshd_settings(root):
                         except OSError:
                             pass
                 continue
-            values.setdefault(key, val.split()[0].lower() if val else "")
+            values.setdefault(key, val.partition("#")[0].strip().lower())
     parse(root / "etc/ssh/sshd_config")
     return values
 
@@ -229,19 +238,14 @@ def ssh(root):
     port = s.get("port", "22")
     out.append(C("ssh", "sshd", "SSH port", "pass", f"Port {port}"))
     methods = s.get("authenticationmethods", "")
-    try:
-        pam = text(root, "etc/pam.d/sshd")
-    except OSError:
-        pam = ""
-    pam_2fa = next((m for m in ("pam_google_authenticator", "pam_oath", "pam_duo", "pam_u2f", "pam_yubico", "pam_totp")
-                    if any(m in l and not l.lstrip().startswith("#") for l in pam.splitlines())), None)
-    if "," in methods or pam_2fa:
-        out.append(C("ssh", "sshd", "SSH two-factor (2FA)", "pass",
-                     f"AuthenticationMethods {methods or 'default'} · PAM: {pam_2fa or 'none'}"))
-    else:
-        out.append(C("ssh", "sshd", "SSH two-factor (2FA)", "warn", "SSH accepts a single factor (key or password)",
-                     "Add a second factor: AuthenticationMethods publickey,keyboard-interactive with "
-                     "libpam-google-authenticator, or hardware keys (sk-ssh-ed25519) e.g. stored in Termius."))
+    alternatives = [set(chain.split(",")) for chain in methods.split()]
+    multifactor_chain = alternatives and all(
+        "publickey" in chain and any(m == "password" or m.split(":")[0] == "keyboard-interactive" for m in chain)
+        for chain in alternatives)
+    out.append(C("ssh", "sshd", "SSH two-factor (2FA)", "skip" if multifactor_chain else "warn",
+                 f"Global AuthenticationMethods: {methods or 'default'}; PasswordAuthentication: {pw}. "
+                 + ("Multiple methods configured." if multifactor_chain else "A second method is not required by the global setting."),
+                 "Verify effective Match rules, PAM and hardware-key user verification for each administrative login path."))
     x11 = s.get("x11forwarding", "no")
     out.append(C("ssh", "sshd", "X11 forwarding", "warn" if x11 == "yes" else "pass", f"X11Forwarding {x11}",
                  "Set X11Forwarding no unless you need graphical apps over SSH." if x11 == "yes" else ""))
@@ -275,7 +279,8 @@ def ssh(root):
 # --------------------------------------------------------------- network
 def listeners(root):
     found = set()
-    for name, v6 in (("tcp", False), ("tcp6", True)):
+    tunnels = wireguard_addresses(root)
+    for name in ("tcp", "tcp6"):
         try:
             lines = text(root, f"proc/net/{name}").splitlines()[1:]
         except OSError:
@@ -285,31 +290,30 @@ def listeners(root):
             if len(parts) < 4 or parts[3] != "0A":
                 continue
             addr, port = parts[1].split(":")
-            port = int(port, 16)
-            if v6:
-                loop = addr == "0" * 31 + "1" or addr == "0000000000000000FFFF00000100007F"
-                anyaddr = set(addr) == {"0"}
-            else:
-                loop = addr.endswith("7F")
-                anyaddr = addr == "00000000"
-            found.add((port, "loopback" if loop else "all interfaces" if anyaddr else "one interface"))
+            found.add((int(port, 16), bind_scope(addr, tunnels)))
     return found
 
 
 def network(root):
     out = []
     ports = listeners(root)
-    public = sorted({p for p, scope in ports if scope != "loopback"})
-    local = sorted({p for p, scope in ports if scope == "loopback"})
-    unusual = [p for p in public if p not in (22, 80, 443)]
-    out.append(C("network", "TCP", "Open ports", "warn" if unusual else "pass",
-                 f"Reachable from outside: {', '.join(map(str, public)) or 'none'} · localhost only: {len(local)}",
-                 "Close or firewall ports that are not needed from outside: " + ", ".join(map(str, unusual)) if unusual else ""))
+    scopes = ("all interfaces", "specific address", "private address", "WireGuard", "loopback")
+    evidence = []
+    for scope in scopes:
+        numbers = sorted(p for p, label in ports if label == scope)
+        if numbers:
+            evidence.append(f"{scope}: " + ", ".join(map(str, numbers)))
+    unusual = sorted({p for p, scope in ports if scope in ("all interfaces", "specific address") and p not in (22, 80, 443)})
+    readable = any(os.access(root / "proc/net" / table, os.R_OK) for table in ("tcp", "tcp6"))
+    out.append(C("network", "TCP", "Open ports", "warn" if unusual else "pass" if readable else "skip",
+                 (" · ".join(evidence) or ("No TCP listeners observed" if readable else "Socket tables unavailable"))
+                 + ". External reachability untested.",
+                 "Review firewall and bind policy for ports " + ", ".join(map(str, unusual)) if unusual else ""))
     try:
         ufw = text(root, "etc/ufw/ufw.conf")
         on = "ENABLED=yes" in ufw.replace(" ", "")
         out.append(C("network", "ufw", "Firewall", "pass" if on else "fail",
-                     "ufw enabled" if on else "ufw installed but disabled",
+                     "UFW configured to start; active rules not inspected" if on else "UFW disabled in configuration",
                      "" if on else "Enable ufw after allowing SSH (ufw allow OpenSSH; ufw enable)."))
     except OSError:
         if (root / "etc/nftables.conf").exists():
@@ -319,7 +323,7 @@ def network(root):
             out.append(C("network", "firewall", "Firewall", "warn", "No ufw or nftables configuration found",
                          "Install and enable a firewall (ufw)."))
     if (root / "run/fail2ban/fail2ban.sock").exists():
-        out.append(C("network", "fail2ban", "Brute-force protection", "pass", "fail2ban running"))
+        out.append(C("network", "fail2ban", "Brute-force protection", "pass", "Fail2ban socket present"))
     elif (root / "etc/fail2ban").exists():
         out.append(C("network", "fail2ban", "Brute-force protection", "warn", "fail2ban installed but not running",
                      "Start fail2ban (systemctl enable --now fail2ban)."))
@@ -357,21 +361,30 @@ def hardening(root):
                      "" if ok else f"Set {fix} in /etc/sysctl.d/99-hardening.conf."))
     auditd = any((root / p).exists() for p in ("run/auditd.pid", "var/run/auditd.pid"))
     out.append(C("hardening", "auditd", "Security audit log (auditd)", "pass" if auditd else "warn",
-                 "auditd running" if auditd else "auditd not running",
-                 "" if auditd else "apt install auditd for a tamper-evident record of logins and admin actions."))
-    scanners = [n for n in ("rkhunter", "chkrootkit", "clamscan", "lynis") if (root / "usr/bin" / n).exists() or (root / "usr/sbin" / n).exists()]
-    out.append(C("hardening", "tools", "Malware / rootkit scanner", "pass" if scanners else "warn",
-                 f"Installed: {', '.join(scanners)}" if scanners else "No rkhunter, chkrootkit, ClamAV or Lynis found",
-                 "" if scanners else "apt install rkhunter (or lynis) and run it weekly."))
+                 "auditd PID file present" if auditd else "No auditd PID file observed",
+                 "" if auditd else "Verify the audit daemon and its configured rules."))
+    status, observed = lynis_result(root)
+    out.append(C("hardening", "Lynis", "Last host configuration audit", status, observed,
+                 "Review the weekly Lynis report and its completion time."))
+    status, observed = job_result(root, "upload-scan", 8)
+    out.append(C("hardening", "uploads", "Upload scanning before publication", status, observed,
+                 "For services accepting files, record an end-to-end upload scanning test."))
+    scanners = [n for n in ("rkhunter", "chkrootkit") if any(
+        (root / d / n).is_file() for d in ("usr/bin", "usr/sbin", "usr/local/bin", "usr/local/sbin"))]
+    out.append(C("hardening", "tools", "Optional rootkit tools", "skip",
+                 "Inventory only: " + (", ".join(scanners) if scanners else "none found in standard paths")))
     return out
 
 
 def certificates(root):
     import ssl, datetime as _dt
     out = []
+    out.extend(C("certificates", host, "Served certificate expiry", status, detail,
+                 "Refresh the endpoint observation and review the reverse proxy certificate.")
+               for host, status, detail in served_certificates(root))
     files = sorted((root / "etc/letsencrypt/live").glob("*/cert.pem"))
     if not files:
-        return [C("certificates", "TLS", "Certificate expiry", "skip", "No certificates in /etc/letsencrypt/live (they may live in a container)",
+        return out or [C("certificates", "TLS", "Certificate expiry", "skip", "No certificates in /etc/letsencrypt/live (they may live in a container)",
                   "Check your reverse proxy or ACME container for certificate expiry.")]
     now = _dt.datetime.now(_dt.timezone.utc)
     for f in files[:30]:
@@ -394,7 +407,8 @@ def backups(root):
     jobs = []
     for rel in ("etc/crontab",):
         try:
-            jobs += [l for l in text(root, rel).splitlines() if "backup" in l.lower() and not l.lstrip().startswith("#")]
+            if any("backup" in l.lower() and not l.lstrip().startswith("#") for l in text(root, rel).splitlines()):
+                jobs.append("backup entry in crontab")
         except OSError:
             pass
     for d in ("etc/cron.d", "etc/cron.daily", "etc/cron.weekly", "etc/systemd/system"):
@@ -402,13 +416,14 @@ def backups(root):
             jobs += [p.name for p in (root / d).iterdir() if "backup" in p.name.lower()]
         except OSError:
             pass
+    status, observed = job_result(root, "restore-test", 36)
     found = tools or jobs
-    return [C("backups", "backup", "Backup job found", "pass" if found else "warn",
+    return [C("backups", "backup", "Backup job found", "pass" if jobs else "warn",
               ("Tools: " + ", ".join(tools) if tools else "") + (" · jobs: " + ", ".join(jobs[:5]) if jobs else "") if found
               else "No backup tool or scheduled backup job found on this server",
               "" if found else "Set up automatic backups (e.g. restic or borg) to another location; see the Backup checklist."),
-            C("backups", "restore", "Restore tested", "skip", "A restore test cannot be seen from the server",
-              "Do a test restore and tick it in the Backup & recovery checklist.")]
+            C("backups", "restore", "Restore tested", status, observed,
+              "Record the result of an isolated restore and integrity test.")]
 
 
 # --------------------------------------------------------------- logging
@@ -466,11 +481,20 @@ def docker(root):
         st, host = i.get("State") or {}, i.get("HostConfig") or {}
         policy = (host.get("RestartPolicy") or {}).get("Name") or "no"
         health = (st.get("Health") or {}).get("Status")
-        if not st.get("Running"):
-            bad = policy in ("always", "unless-stopped") or st.get("ExitCode")
-            out.append(C("docker", name, "Container status", "fail" if bad else "skip",
-                         f"{st.get('Status')} · exit code {st.get('ExitCode')} · restart policy {policy}",
-                         "Check the logs (docker logs " + name + ") and start it again." if bad else "Stopped on purpose? Remove it if unused."))
+        if st.get("Restarting") or st.get("Status") == "restarting":
+            out.append(C("docker", name, "Container status", "fail", "Restarting · restart policy " + policy,
+                         "Inspect recent container logs and resource limits."))
+        elif not st.get("Running"):
+            code = st.get("ExitCode")
+            bad = bool(code or st.get("OOMKilled") or st.get("Status") == "dead")
+            status = "fail" if bad else "warn" if policy == "always" else "skip"
+            evidence = (f"{st.get('Status')} · exit code {code} · restart policy {policy} · "
+                        f"finished {st.get('FinishedAt') or 'unknown'}")
+            if st.get("OOMKilled"):
+                evidence += " · Docker reports an OOM kill"
+            out.append(C("docker", name, "Container status", status, evidence,
+                         "Inspect logs and confirm whether this service should be running." if status != "skip"
+                         else "Confirm the expected lifecycle of this stopped container."))
         elif health == "unhealthy":
             out.append(C("docker", name, "Container health", "fail", "Docker health check: unhealthy",
                          f"Check docker inspect {name} → State.Health and the logs."))

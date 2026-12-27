@@ -6,7 +6,7 @@
 - Kernel state: `/proc` (CPU, memory, load, network, disks, listening sockets, sysctls) and `/sys` (AppArmor, block devices).
 - Docker: `GET /version`, `/containers/json`, `/containers/<id>/json` on the local socket.
 
-It never writes to the system, never starts other programs, never opens network connections and has no telemetry.
+The built-in checks read local state and store results locally. The separate Security Center can run the tools selected for an authorised scope.
 
 ## What it stores
 
@@ -18,4 +18,44 @@ Results, evidence summaries and checklist ticks in SQLite under `~/.local/share/
 
 ## Limits
 
-Checks observe configuration; they do not prove that a system is secure or compliant. "Reachable from outside" means listening on all interfaces, not tested from the internet. Run with `sudo` for the checks that need root.
+Checks observe configuration; they do not prove that a system is secure or compliant. Unreadable evidence is reported separately. An operator can verify privileged checks independently.
+
+## Reading audit results
+
+The TCP check reports socket bindings visible in the current network namespace. A port can appear in more than one group. WireGuard addresses are matched to kernel WireGuard devices. Other private addresses, including unrecognised tunnels, are labelled private. Firewall rules, NAT, other namespaces and provider ingress policy determine actual reachability.
+
+SSH findings describe the global configuration. Match blocks, the PAM stack and per-key user verification require operator review. The dashboard does not infer a person's MFA status. The package check dates the cached update-notifier result, separates security updates from optional ESM advertisements and reports a missing security breakdown explicitly.
+
+A stopped container with a nonzero exit code remains a failure, even with no restart policy. Inspect its finish time, Docker's OOM flag and its application logs. A clean stop without an always-restart policy is left for review. A backup tool or unit on disk is evidence of configuration only.
+
+### Weekly host audit
+
+On hosts using Lynis, schedule `lynis audit system --quick` weekly under your existing scheduler. The built-in check reads the completion timestamp in `/var/log/lynis-report.dat`. Grant the audit user read access only if appropriate. To track individual findings, import the completed report with `fahimos sec import lynis /var/log/lynis-report.dat --asset local:HOSTNAME` using the host's actual name. A recent report confirms that the audit ran. Its findings require separate review. Rootkit tools are optional inventory.
+
+### Restore and upload evidence
+
+An operator-controlled restore job can atomically write `/var/lib/fahimos/evidence/restore-test.json` after an isolated restoration and integrity check. On hosts serving uploads, the application's integration test can write `upload-scan.json` in the same directory after testing that scanning completes before publication and that a rejected upload stays inaccessible. Produce one result covering the relevant paths on this host. Record failures as well as successes. Example format:
+
+```json
+{"ok": true, "checkedAt": "2026-01-15T07:30:00Z"}
+```
+
+Restrict write access to the trusted producer and grant the auditor read access. FAHIMOS reports the producer's result and timestamp. Missing evidence is skipped, a failed test is a finding, and a successful result becomes stale after 35 complete days for restores or 7 complete days for uploads. ClamAV installation alone cannot satisfy the upload check.
+
+### Certificates served by a reverse proxy
+
+From the network vantage point you want to monitor, run the following for each domain you operate. The directory must already exist and be writable by the collector. Keep the saved files readable by the local auditor.
+
+```sh
+fahimos observe-tls donate.example.org --output /var/lib/fahimos/evidence/tls
+```
+
+Schedule this explicit command daily or more frequently. It connects to port 443, verifies the default CA chain and hostname using SNI, and atomically records the result even when validation or connection fails. The regular offline audit reads those observations and checks the 21-day renewal window. A successful observation older than 24 hours is marked stale. A domain requires at least one observation to appear. Local certificate files are also checked when available.
+
+### Finding history
+
+The Security Center requires an explicit pass for the same built-in rule and target before verifying a fix. Skipped checks, missing containers and retired rules remain available for human review. A new built-in observation can raise or lower the finding's severity unless an operator explicitly set it. New sightings retain the severity recorded at the time. For older databases, existing sightings inherit the severity available at migration; previously completed audit summaries are preserved.
+
+New built-in Markdown and JSON reports are written with owner-only permissions. Existing exports can contain identifying host details. Use synthetic examples in public issues or pull requests.
+
+For a user-managed installation without a system evidence directory, create `~/.local/share/fahimos/evidence/` (or `$FAHIMOS_HOME/evidence/`). The same result filenames and `tls/` layout apply. A weekly audit may also place `lynis-report.dat` there when the system report is absent. Results from a user-managed installation describe that user’s observations.
