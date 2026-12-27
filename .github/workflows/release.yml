@@ -1,5 +1,5 @@
 name: Release binaries
-# Push a tag like v0.2.1 → builds Linux x86_64 and arm64 on Debian 11 and attaches them to the release.
+# Push a tag like v0.2.1 → builds Linux x86_64 and arm64 with a glibc 2.28 baseline and attaches them to the release.
 on:
   push:
     tags: ['v*']
@@ -20,9 +20,9 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
-    container: python:3.12-slim-bullseye
+    container: quay.io/pypa/manylinux_2_28_${{ matrix.arch == 'arm64' && 'aarch64' || 'x86_64' }}
     steps:
-      - run: apt-get update -qq && apt-get install -y -qq binutils git
+      - run: echo '/opt/python/cp312-cp312/bin' >> "$GITHUB_PATH"
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
@@ -48,8 +48,11 @@ jobs:
       - run: |
           cp NOTICES-x86_64.zip NOTICES.zip
           sha256sum fahimos-linux-* install.sh NOTICES.zip > SHA256SUMS
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "FAHIMOS OS $TAG" --generate-notes
-          gh release upload "$TAG" fahimos-linux-* install.sh NOTICES.zip SHA256SUMS --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" fahimos-linux-* install.sh NOTICES.zip SHA256SUMS --clobber
+          else
+            gh release create "$TAG" fahimos-linux-* install.sh NOTICES.zip SHA256SUMS --verify-tag --title "FAHIMOS OS $TAG" --generate-notes
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
