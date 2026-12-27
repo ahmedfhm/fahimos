@@ -32,7 +32,7 @@ def test_navigation_and_scanner(monkeypatch, tmp_path):
             await pilot.click("#run-malware")
             for _ in range(45):
                 await pilot.pause(0.1)
-                if isinstance(app.screen, ResultsScreen):
+                if isinstance(app.screen, ResultsScreen) and hasattr(app.screen, "checks"):
                     break
             assert isinstance(app.screen, ResultsScreen)
             assert all(c["status"] == "skip" for c in app.screen.checks)
@@ -41,3 +41,49 @@ def test_navigation_and_scanner(monkeypatch, tmp_path):
             await pilot.pause()
             assert isinstance(app.screen, HomeScreen)
     asyncio.run(exercise())
+
+
+def test_navigation_all_buttons_and_compliance(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAHIMOS_HOME", str(tmp_path))
+    async def exercise():
+        app = Desk(Workspace(), "es")
+        async with app.run_test(size=(64, 26)) as pilot:
+            await pilot.pause()
+            for section in ("controls", "checklists", "security", "manual"):
+                await pilot.click("#nav-" + section)
+                await pilot.pause()
+                assert app.screen.query_one(".navigation").active_section == section
+                assert len(app.screen_stack) == 3
+            await pilot.click("#open-guide")
+            await pilot.pause()
+            assert app.screen.language == "es"
+            await pilot.press("right")
+            await pilot.click("#language")
+            assert app.screen.index == 1 and app.screen.language == "en"
+            await pilot.press("f2")
+            await pilot.pause()
+            app.screen.query_one(TabbedContent).active = "t-compliance"
+            await pilot.pause()
+            await pilot.click("#security-guide")
+            await pilot.pause()
+            assert len(app.screen.chapters) == 12
+            await pilot.press("f1")
+            await pilot.pause()
+            assert isinstance(app.screen, HomeScreen)
+            from textual.widgets import RadioButton
+            app.screen.query(RadioButton)[2].value = True
+            await pilot.pause()
+            await pilot.press("f5")
+            await pilot.click("#nav-start")
+            assert app.screen.profile == "access"
+            await pilot.press("escape")
+    asyncio.run(exercise())
+
+
+def test_manual_matches_control_catalog():
+    from fahimos.catalog import CONTENT, CONTROLS
+    for language in ("en", "es"):
+        manual = (CONTENT / f"compliance.{language}.md").read_text(encoding="utf-8")
+        assert manual.count("\n## ") == 12
+        assert all(control in manual for control in CONTROLS)
+        assert all(state in manual for state in ("PASS", "SKIP", "WARN", "FAIL", "ERROR"))

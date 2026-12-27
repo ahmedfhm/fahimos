@@ -13,11 +13,10 @@ from textual.widgets import (Button, DataTable, Footer, Input, Label, ListItem, 
 from . import lifecycle as L
 from .catalog import TOOLS
 
-BG, PANEL, LINE, TEXT, MUTED = "#050d10", "#09181b", "#235055", "#f1fbfa", "#8fa9a6"
-TEAL, TEAL_HI, GOLD, GREEN, RED, NAVY = "#41db9c", "#6cffba", "#fbbf24", "#86efac", "#f87171", "#103137"
-SEV_COLOR = {"critical": "#ff4d6d", "high": RED, "medium": GOLD, "low": TEAL_HI, "info": MUTED}
-STATUS_COLOR = {L.OPEN: TEXT, L.CONFIRMED: TEXT, L.ASSIGNED: TEAL_HI, L.IN_PROGRESS: TEAL_HI, L.PENDING_REVIEW: GOLD,
-                L.PENDING_VERIFICATION: GOLD, L.RESOLVED: GREEN, L.REOPENED: RED, L.FALSE_POSITIVE: MUTED, L.ACCEPTED_RISK: MUTED}
+from ..palette import BG, BLUE, LINE, MUTED, ORANGE, PANEL, RED, SKY, TEXT
+SEV_COLOR = {"critical": "#ff4d6d", "high": RED, "medium": ORANGE, "low": SKY, "info": MUTED}
+STATUS_COLOR = {L.OPEN: TEXT, L.CONFIRMED: TEXT, L.ASSIGNED: SKY, L.IN_PROGRESS: SKY, L.PENDING_REVIEW: ORANGE,
+                L.PENDING_VERIFICATION: ORANGE, L.RESOLVED: SKY, L.REOPENED: RED, L.FALSE_POSITIVE: MUTED, L.ACCEPTED_RISK: MUTED}
 SECTION_CATEGORIES = {
     "Network": ("network", "tls"),
     "API": ("api",),
@@ -40,7 +39,7 @@ class StatusModal(ModalScreen):
     """Change a finding's status as a person: only allowed transitions are offered."""
     DEFAULT_CSS = f"""
     StatusModal {{align:center middle}}
-    StatusModal > Vertical {{width:70;height:auto;background:{PANEL};border:round {TEAL};padding:1 2}}
+    StatusModal > Vertical {{width:70;height:auto;background:{PANEL};border:round {BLUE};padding:1 2}}
     StatusModal Button {{width:100%;margin-top:1}}
     """
 
@@ -51,13 +50,13 @@ class StatusModal(ModalScreen):
     def compose(self):
         options = sorted(L.HUMAN.get(self.f["status"], set()))
         with Vertical():
-            yield Label(Text(f"{self.f['id']} · {self.f['title'][:50]}", style=f"bold {TEAL_HI}"))
+            yield Label(Text(f"{self.f['id']} · {self.f['title'][:50]}", style=f"bold {SKY}"))
             yield Label(f"Now: {self.f['status']}")
             yield Select([(o, o) for o in options], prompt="New status", id="target")
             yield Input(placeholder="Reason (required for In Progress, False Positive, Accepted Risk, Reopened)", id="reason")
             yield Input(placeholder="Accepted risk expires (YYYY-MM-DD)", id="expires")
             yield Label("Resolved is set only by a verification audit.", classes="muted")
-            yield Button("Save", id="save", variant="success")
+            yield Button("Save", id="save", variant="primary")
             yield Button("Cancel", id="cancel")
 
     def on_button_pressed(self, e):
@@ -99,9 +98,9 @@ class SecurityScreen(Screen):
                             state = "Requires root"
                         scope = "Temporary files in /tmp and /var/tmp" if key == "clamav" else "Host rootkit indicators"
                         package = "clamav" if key == "clamav" else binary
-                        yield Static(Text.assemble((name + "   ", "bold " + TEAL_HI), (state, GREEN if state == "Available" else GOLD),
+                        yield Static(Text.assemble((name + "   ", "bold " + SKY), (state, SKY if state == "Available" else ORANGE),
                                                    "\n" + scope + "  ·  " + (path or "Debian/Ubuntu: apt install " + package) + "\n"))
-                    yield Button("▶ Run malware audit", id="run-malware", variant="success")
+                    yield Button("▶ Run malware audit", id="run-malware", variant="primary")
                     yield Static("Up to 10 minutes per engine. No automatic removal. Esc cancels the scan.", classes="muted")
                     yield Static(id="last-malware")
             with TabPane("Audit History", id="t-audits"):
@@ -130,7 +129,9 @@ class SecurityScreen(Screen):
                     yield Static(id=f"tools-{sec.lower()}", classes="sectools")
                     yield DataTable(id=f"sec-{sec.lower()}", cursor_type="row", zebra_stripes=True)
             with TabPane("Compliance", id="t-compliance"):
-                yield Static(id="compliance")
+                yield Button("Compliance manual  ·  ES / EN", id="security-guide", classes="guide-link")
+                with VerticalScroll():
+                    yield Static(id="compliance")
             with TabPane("Reports", id="t-reports"):
                 with VerticalScroll():
                     yield Static("Export the current findings (sanitised). Files go to ~/fahimos-reports/security/.", classes="muted")
@@ -191,14 +192,14 @@ class SecurityScreen(Screen):
     def fill_overview(self):
         st = self.store.stats()
         t = Text()
-        t.append("Security Overview\n\n", style=f"bold {TEAL_HI}")
+        t.append("Security Overview\n\n", style=f"bold {SKY}")
         for s in L.SEVERITIES:
             n = st["active_by_severity"].get(s, 0)
             t.append(f" {n:>4} ", style=f"bold {BG} on {SEV_COLOR[s]}")
             t.append(f" {s:<10}")
         t.append(f"\n\nActive findings {st['active']}   ·   audits {st['audits']}   ·   pending verifications "
                  f"{st['pending_verifications']}   ·   claimed by agents {st['claimed']}\n\n")
-        t.append("By status\n", style=f"bold {TEAL_HI}")
+        t.append("By status\n", style=f"bold {SKY}")
         for s in L.STATES:
             if st["by_status"].get(s):
                 t.append(f"  {s:<22}", style=STATUS_COLOR[s]); t.append(f"{st['by_status'][s]}\n")
@@ -253,21 +254,21 @@ class SecurityScreen(Screen):
 
     def fill_agents(self):
         t = Text()
-        t.append("AI Agents\n\n", style=f"bold {TEAL_HI}")
+        t.append("AI Agents\n\n", style=f"bold {SKY}")
         toks = self.store.tokens()
         if not toks:
             t.append("No agent token yet. Create one with:  fahimos sec agent add claude-code   (or codex)\n", style=MUTED)
         for k in toks:
             t.append(f"  {k['name']:<20}", style="bold"); t.append(f"{k['kind']:<7} created {k['created'][:10]}  last used {(k['last_used'] or '—')[:16]}"
                                                           + ("  REVOKED" if k["revoked"] else "") + "\n", style=MUTED if k["revoked"] else TEXT)
-        t.append("\nClaimed findings\n", style=f"bold {TEAL_HI}")
+        t.append("\nClaimed findings\n", style=f"bold {SKY}")
         claimed = self.store.rows("SELECT id, title, lock_by, lock_until, status FROM findings WHERE lock_until > ? ORDER BY lock_until",
                                   __import__("fahimos.security.store", fromlist=["now"]).now())
         for c in claimed or []:
             t.append(f"  {c['id']}  {c['lock_by']:<16} until {c['lock_until'][11:16]}  {c['status']:<16} {c['title'][:50]}\n")
         if not claimed:
             t.append("  none\n", style=MUTED)
-        t.append("\nRecent agent activity\n", style=f"bold {TEAL_HI}")
+        t.append("\nRecent agent activity\n", style=f"bold {SKY}")
         for e in self.store.rows("SELECT at, actor, action, finding, note FROM events WHERE actor_kind='agent' ORDER BY seq DESC LIMIT 25"):
             t.append(f"  {e['at'][:16].replace('T', ' ')}  {e['actor']:<16} {e['action']:<22} {e['finding']}  {e['note'][:50]}\n")
         t.append("\nAgents can claim, propose fixes, link commits/PRs and ask for review or verification. "
@@ -285,7 +286,7 @@ class SecurityScreen(Screen):
             t = Text()
             for name, d in det.items():
                 if d["section"] in catalog_sec:
-                    t.append("● " if d["installed"] else "○ ", style=GREEN if d["installed"] else MUTED)
+                    t.append("● " if d["installed"] else "○ ", style=SKY if d["installed"] else MUTED)
                     t.append(f"{name}  ", style=TEXT if d["installed"] else MUTED)
             t.append(f"\n{len(rows)} active findings · install: fahimos sec install <tool> · scope: fahimos sec scope add …", style=MUTED)
             self.query_one(f"#tools-{sec.lower()}", Static).update(t)
@@ -293,15 +294,15 @@ class SecurityScreen(Screen):
     def fill_compliance(self):
         from ..checklists import LISTS
         t = Text()
-        t.append("Compliance\n\n", style=f"bold {TEAL_HI}")
+        t.append("Compliance\n\n", style=f"bold {SKY}")
         ticks = getattr(self.app, "ticks", None)
         if ticks:
             for l in LISTS:
                 done, total = ticks.progress(l["id"])
-                t.append(f"  {l['title']:<32}", style=TEXT); t.append("▰" * round(12 * done / total), style=TEAL_HI)
+                t.append(f"  {l['title']:<32}", style=TEXT); t.append("▰" * round(12 * done / total), style=SKY)
                 t.append("▱" * (12 - round(12 * done / total)), style=LINE); t.append(f" {done}/{total}\n", style=MUTED)
         crit = self.store.find(severity=["critical", "high"], active_only=True)
-        t.append(f"\nOpen critical/high findings: {len(crit)}. ", style=GOLD if crit else GREEN)
+        t.append(f"\nOpen critical/high findings: {len(crit)}. ", style=ORANGE if crit else SKY)
         t.append("ISO 27001 A.8.8, NIS2 Art. 21(2)(e) and BSI OPS.1.1.3 expect known vulnerabilities to be handled in time; "
                  "this list and its verification history are the evidence.\n", style=MUTED)
         self.query_one("#compliance", Static).update(t)
@@ -324,13 +325,13 @@ class SecurityScreen(Screen):
                 aid = self.audit_ids[i]
                 t = Text()
                 a = self.store.audit(aid)
-                t.append(f"{aid}\n", style=f"bold {TEAL_HI}")
+                t.append(f"{aid}\n", style=f"bold {SKY}")
                 for c in a["coverage"]:
                     t.append(f"  {c['tool']:<12} {c['asset'][:40]:<40} {c['version'][:22]:<22} {c['status']:<8} {c['found']} found {c['error'][:60]}\n")
                 if i + 1 < len(self.audit_ids):
                     d = self.store.diff(self.audit_ids[i + 1], aid)
                     t.append(f"\nCompared with {self.audit_ids[i + 1]}:  ", style=MUTED)
-                    for k, col in (("new", RED), ("persistent", GOLD), ("fixed", GREEN), ("reopened", RED)):
+                    for k, col in (("new", RED), ("persistent", ORANGE), ("fixed", SKY), ("reopened", RED)):
                         t.append(f"{k} {len(d[k])}  ", style=col)
                 self.query_one("#audit-diff", Static).update(t)
             return
@@ -342,7 +343,7 @@ class SecurityScreen(Screen):
     def show_finding(self, fid):
         f = self.store.get(fid)
         t = Text()
-        t.append(f"{f['id']} · {f['title']}\n", style=f"bold {TEAL_HI}")
+        t.append(f"{f['id']} · {f['title']}\n", style=f"bold {SKY}")
         t.append_text(sev(f["severity"])); t.append("  "); t.append_text(status_text(f["status"]))
         t.append(f"   confidence {f['confidence']} · tools {', '.join(f['tools'])}\n", style=MUTED)
         ids = " · ".join(x for x in (f["cve"], f["cwe"], f"CVSS {f['cvss']}" if f["cvss"] else "", f"EPSS {f['epss']}" if f["epss"] else "") if x)
@@ -354,7 +355,7 @@ class SecurityScreen(Screen):
                            ("Depends on", ", ".join(f["depends_on"])), ("Links", ", ".join(f"{l['kind']} {l['ref']}" for l in f["links"])),
                            ("Last verification", (f["verifications"][-1]["result"] + " · " + (f["verifications"][-1]["evidence"] or "")[:80]) if f["verifications"] else "")):
             if val and val.strip():
-                t.append(f"{label:<20}", style=f"bold {GOLD}"); t.append(f"{val}\n")
+                t.append(f"{label:<20}", style=f"bold {ORANGE}"); t.append(f"{val}\n")
         self.query_one("#finding-detail", Static).update(t)
 
     def on_select_changed(self, e):
@@ -438,7 +439,7 @@ SecurityScreen TabPane {{padding:0 1}}
 SecurityScreen DataTable {{height:1fr;background:{PANEL}}}
 SecurityScreen .secdetail {{height:12;background:{PANEL};border:round {LINE};padding:0 1;overflow-y:auto}}
 SecurityScreen #malware-panel {{padding:1 2}}
-SecurityScreen #last-malware {{margin-top:1;color:{TEAL_HI}}}
+SecurityScreen #last-malware {{margin-top:1;color:{SKY}}}
 SecurityScreen #filters {{height:3;overflow-x:auto}}
 SecurityScreen #filters Select {{width:1fr;min-width:14}}
 SecurityScreen #filters Input {{width:1fr;min-width:14}}
