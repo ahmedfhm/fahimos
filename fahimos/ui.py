@@ -26,7 +26,7 @@ from .metrics import Metrics, cpu_word, disk_word, human_rate, human_size, load_
 from .runs import Runs, duration, export
 
 
-from .palette import BG, BLUE, LINE, MUTED, NAVY, ORANGE, RED, SKY, TEXT, DEEP, PANEL, SOFT
+from .palette import BG, BLUE, LINE, MUTED, ORANGE, RED, SKY, TEXT, DEEP, PANEL, SOFT
 
 REPORTS = "~/fahimos-reports"
 STEP_TIMEOUT = 60
@@ -861,7 +861,7 @@ class Desk(App):
     TITLE = "FAHIMOS OS"
     CSS = f"""
     Screen {{background:{BG};color:{TEXT}}}
-    .topbar {{dock:top;height:1;background:{NAVY};color:#dbe7f5}}
+    .topbar {{dock:top;height:1;background:{BG};color:#dbe7f5}}
     Footer {{background:{PANEL}}}
     Footer .footer-key--key {{color:{ORANGE};background:{PANEL}}}
     Footer .footer-key--description {{color:{TEXT};background:{PANEL}}}
@@ -909,10 +909,10 @@ class Desk(App):
     #guide-body {{height:1fr;padding:1 2}}
     RadioButton.-on > .toggle--button {{color:{ORANGE}}}
     #guide-text {{height:auto}}
-    Button.-primary {{background:{NAVY};color:{TEXT};border:none}}
-    Button.-primary:hover, Button.-primary:focus {{background:{DEEP}}}
+    Button.-primary {{background:{BLUE};color:{BG};border:none}}
+    Button.-primary:hover, Button.-primary:focus {{background:{SKY}}}
     .navigation Button {{min-width:1;width:100%;padding:0;border:none;background:{PANEL};color:{TEXT};height:3}}
-    .navigation Button.selected {{background:{NAVY};color:{ORANGE};text-style:bold}}
+    .navigation Button.selected {{background:{SOFT};color:{ORANGE};text-style:bold}}
     .navigation Button:hover, .navigation Button:focus {{background:{DEEP};color:white}}
     #nav-start {{background:{ORANGE};color:{BG};text-style:bold}}
     #nav-start:hover, #nav-start:focus {{background:#ffc78a;color:{BG}}}
