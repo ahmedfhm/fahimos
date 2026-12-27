@@ -20,9 +20,9 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
-    container: python:3.12-slim-bullseye
+    container: python:3.12-bullseye
     steps:
-      - run: apt-get update -qq && apt-get install -y -qq binutils git
+      - run: python -c 'import sysconfig; assert sysconfig.get_config_var("Py_ENABLE_SHARED")' && command -v objdump
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
@@ -48,8 +48,11 @@ jobs:
       - run: |
           cp NOTICES-x86_64.zip NOTICES.zip
           sha256sum fahimos-linux-* install.sh NOTICES.zip > SHA256SUMS
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "FAHIMOS OS $TAG" --generate-notes
-          gh release upload "$TAG" fahimos-linux-* install.sh NOTICES.zip SHA256SUMS --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" fahimos-linux-* install.sh NOTICES.zip SHA256SUMS --clobber
+          else
+            gh release create "$TAG" fahimos-linux-* install.sh NOTICES.zip SHA256SUMS --verify-tag --title "FAHIMOS OS $TAG" --generate-notes
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}

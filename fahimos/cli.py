@@ -13,7 +13,7 @@ def parser():
     from . import __version__
     p=argparse.ArgumentParser(prog="fahimos",description="FAHIMOS OS · server health, read-only security checks and compliance checklists. Run without arguments for the dashboard.")
     p.add_argument("--version",action="version",version="fahimos "+__version__)
-    p.add_argument("command",nargs="?",choices="demo audit checklist history diff refs explain doctor status changes tasks handoff manual export web import-lynis backup skills restoration oscal check".split())
+    p.add_argument("command",nargs="?",choices="demo audit checklist history diff refs explain doctor status changes tasks handoff manual export web import-lynis backup skills restoration oscal check observe-tls".split())
     p.add_argument("action",nargs="?")
     p.add_argument("item",nargs="?")
     for option in ("audit","scope","state","result","owner","due","evidence","expires","reason","request-id","output","query","project"):
@@ -47,6 +47,17 @@ def resolve(a):
         except OSError:pass
 
 def run(a):
+    if a.command == "observe-tls":
+        from .runs import write_private
+        from .audit_evidence import tls_observation
+        record = tls_observation(a.action or "")
+        if a.output:
+            dest = Path(a.output) / (record["host"] + ".json")
+            write_private(dest, json.dumps(record))
+        emit(record)
+        if record["result"] != "verified":
+            raise SystemExit(1)
+        return
     if a.command=="oscal":
         from .oscal import compare
         return emit(compare(Path(a.action)))
@@ -141,6 +152,9 @@ def run(a):
         return emit({"format":1,"audit":aid,"revision":s["revision"],"tasks":rows})
     raise ValueError("Unknown action")
 def main():
+    if len(sys.argv)>1 and sys.argv[1]=="sec":
+        from .security.cli import main as sec_main
+        raise SystemExit(sec_main(sys.argv[2:]))
     a=parser().parse_args()
     resolve(a)
     try: run(a)

@@ -69,3 +69,43 @@ def test_dashboard_and_checklists(monkeypatch, tmp_path):
             await pilot.pause()
     asyncio.run(exercise())
     assert Ticks(Runs(ws.path)).progress("security")[0] == 1
+
+
+def test_security_center_screen(monkeypatch, tmp_path):
+    from fahimos import ui
+    from fahimos.security.tui import SecurityScreen
+    from textual.widgets import DataTable, TabbedContent
+    monkeypatch.setenv("FAHIMOS_HOME", str(tmp_path))
+    monkeypatch.setattr(ui, "REPORTS", str(tmp_path / "r"))
+    monkeypatch.setattr(ui, "run_step", lambda step, root=None: [{"category": step, "target": "t", "title": "Thing " + step,
+                        "status": "fail" if step == "updates" else "pass", "evidence": "e", "remediation": "fix"}])
+    ws = Workspace()
+
+    async def exercise():
+        app = Desk(ws, "en")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause(0.5)
+            await pilot.press("s")
+            for _ in range(80):
+                await pilot.pause(0.1)
+                if isinstance(app.screen, ui.ResultsScreen):
+                    break
+            await pilot.press("escape")
+            await pilot.pause(0.3)
+            await pilot.press("x")
+            await pilot.pause(0.8)
+            assert isinstance(app.screen, SecurityScreen)
+            tabs = app.screen.query_one(TabbedContent)
+            for tab in ("t-audits", "t-findings", "t-remediation", "t-agents", "t-network", "t-api", "t-git",
+                        "t-infrastructure", "t-compliance", "t-reports", "t-overview"):
+                tabs.active = tab
+                await pilot.pause(0.1)
+            tabs.active = "t-findings"
+            await pilot.pause(0.2)
+            assert app.screen.query_one("#findings", DataTable).row_count == 1
+            await pilot.press("escape")
+    asyncio.run(exercise())
+    from fahimos.security.store import SecurityStore
+    s = SecurityStore(ws.path)
+    assert s.list_audits()[0]["tools"] == {"fahimos": __import__("fahimos").__version__}
+    assert s.find()[0]["tool"] == "fahimos"

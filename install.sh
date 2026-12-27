@@ -61,7 +61,40 @@ if ! "$DEST/fahimos" --version >/dev/null 2>&1; then
 fi
 
 echo "Installed $("$DEST/fahimos" --version) to $DEST/fahimos"
+
+# Make the "fahimos" command available in the shell.
 case ":$PATH:" in
-  *":$DEST:"*) echo "Start it with: fahimos" ;;
-  *) echo "Start it with: $DEST/fahimos   (or add $DEST to your PATH)" ;;
+  *":$DEST:"*) ON_PATH=1 ;;
+  *) ON_PATH=0 ;;
 esac
+if [ "$ON_PATH" = 0 ] && [ "${FAHIMOS_NO_PATH:-}" != 1 ]; then
+  MARK="# Added by the FAHIMOS OS installer"
+  LINE="export PATH=\"$DEST:\$PATH\""
+  for rc in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+    case "$rc" in
+      */.profile) ;;                                  # always ensure ~/.profile (login shells)
+      *) [ -f "$rc" ] || continue ;;                  # other shells only if they are in use
+    esac
+    if ! grep -qs "$MARK" "$rc"; then
+      printf '\n%s\n%s\n' "$MARK" "$LINE" >> "$rc"
+      echo "Added $DEST to PATH in $rc"
+    fi
+  done
+  if [ -d "$HOME/.config/fish" ] && command -v fish >/dev/null 2>&1; then
+    fish -c "fish_add_path -U '$DEST'" >/dev/null 2>&1 && echo "Added $DEST to PATH for fish"
+  fi
+  # Usable at once for every user when /usr/local/bin is writable
+  if [ "$DEST" != /usr/local/bin ] && [ -w /usr/local/bin ] && [ ! -e /usr/local/bin/fahimos ]; then
+    ln -s "$DEST/fahimos" /usr/local/bin/fahimos && ON_PATH=1 && echo "Linked /usr/local/bin/fahimos"
+  fi
+fi
+
+if [ "$ON_PATH" = 1 ]; then
+  echo "Ready. Start it with: fahimos"
+elif [ -t 1 ] && [ -r /dev/tty ] && [ "${FAHIMOS_NO_SHELL:-}" != 1 ] && [ -n "${SHELL:-}" ]; then
+  echo "Ready. Opening a new shell where the command works (type exit to return)."
+  echo "Start it with: fahimos"
+  PATH="$DEST:$PATH" exec "$SHELL" -l </dev/tty
+else
+  echo "Ready. Open a new terminal (or run: export PATH=\"$DEST:\$PATH\") and start it with: fahimos"
+fi
