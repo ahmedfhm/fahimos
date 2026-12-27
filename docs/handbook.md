@@ -1,22 +1,28 @@
 # Handbook
 
+[Operator guide](README.md) · [Checklist workbook](checklists.md) · [Compliance manual](../fahimos/content/compliance.en.md)
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `fahimos` | Dashboard (terminal UI) |
-| `fahimos check [full\|system\|access\|network\|docker] [--json]` | Run checks without the UI and write a report |
+| `fahimos check [full\|system\|access\|network\|docker\|malware] [--json]` | Run checks without the UI and write a report |
 | `fahimos status` / `fahimos checklist` | Compliance controls of the current review (JSON) |
 | `fahimos history` | All reviews |
 | `fahimos export --output file.zip` | Compliance dossier: PDF, Markdown, HTML, JSON and checksums |
 | `fahimos web --open` | Local web panel on 127.0.0.1 with a one-time pairing code |
-| `fahimos demo` | Fictional sample review in the `demo` workspace |
+| `fahimos demo --team demo` | Fictional sample review in the `demo` workspace |
 | `fahimos refs [--query BSI]` / `fahimos explain BC-01` | References and guidance |
-| `fahimos backup --output work.sqlite` | Consistent copy of the workspace database |
+| `fahimos backup --output work.sqlite` | Copy of the compliance database. Preserve runs and reports separately |
 | `fahimos import-lynis report.dat` | Import test IDs from an existing Lynis report |
 | `fahimos doctor` / `fahimos --version` | Environment and version |
 
 `--team NAME` selects a workspace (lowercase letters, digits and dashes). The last workspace and language you used are remembered. Exit code 0 means success, 2 an invalid request.
+
+### Checklists and controls
+
+Use **F3** for the eight operational checklists. The `fahimos checklist` command returns compliance review data. **F6** opens the review controls. Use the [workbook](checklists.md) for the item titles and automatic matching rules.
 
 ## Where data lives
 

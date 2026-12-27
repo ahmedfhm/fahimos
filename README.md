@@ -1,8 +1,12 @@
 # FAHIM<sub>OS</sub>
 
-**Server health, security checks and compliance checklists — in your terminal.**
+[![Tests](https://github.com/ahmedfhm/fahimos/actions/workflows/check.yml/badge.svg)](https://github.com/ahmedfhm/fahimos/actions/workflows/check.yml) · [Latest release](https://github.com/ahmedfhm/fahimos/releases/latest) · [MIT licence](LICENSE)
 
-FAHIMOS OS shows how a Linux server is doing right now, finds common security problems with one button, and walks you through the checklists behind BSI IT-Grundschutz, ISO/IEC 27001, NIS2 and GDPR. It is written for people who are not security experts: every result comes with a plain sentence and a next step.
+**Monitor a Linux server, audit its configuration and track follow-up work from the terminal.**
+
+FAHIMOS shows live resource use and runs local checks for common configuration problems. Each result identifies the target and the evidence behind the verdict. Use the eight checklists to track work that also needs human review, from access approvals to disaster recovery exercises.
+
+[First audit](docs/README.md#first-audit) · [138 checklist items](docs/checklists.md) · [Compliance manual](fahimos/content/compliance.en.md) · [CLI handbook](docs/handbook.md) · [Security Center](docs/security-center.md)
 
 ![Dashboard](docs/img/dashboard.png)
 
@@ -15,6 +19,14 @@ curl -fsSL https://github.com/ahmedfhm/fahimos/releases/latest/download/install.
 ```
 
 Reopen with `fahimos`. The current shell picks up the shortcut when the dashboard exits. The installer also updates shell startup files when needed. Set `FAHIMOS_NO_START=1` for unattended installs and `FAHIMOS_NO_PATH=1` to manage startup files yourself. [Review the installer](install.sh).
+
+## First run
+
+1. Select **Full check** on the dashboard and press **F2** to start.
+2. Review **Problems**, **Check errors** and **Not checked** alongside the passing results. The Markdown and JSON reports are saved under `~/fahimos-reports/`.
+3. Press **Esc**, then **F3** and select **Linux server basics**. Open an item to see its purpose, suggested steps and linked server check.
+
+See the [operator guide](docs/README.md) for all six profiles, a worked example and troubleshooting.
 
 ## Explore the terminal
 
@@ -33,6 +45,7 @@ Use the top navigation with the mouse or press **X** for Security Center, **L** 
 curl -fLO https://github.com/ahmedfhm/fahimos/releases/latest/download/fahimos-linux-x86_64
 curl -fLO https://github.com/ahmedfhm/fahimos/releases/latest/download/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
+mkdir -p ~/.local/bin
 install -m 755 fahimos-linux-x86_64 ~/.local/bin/fahimos
 ```
 
@@ -52,11 +65,22 @@ pipx install git+https://github.com/ahmedfhm/fahimos
 | **Live dashboard** | Processor, memory, internet traffic (↓ in / ↑ out) and disk, updated every second, each with a plain verdict such as *Calm — the processor has plenty of room*. |
 | **Start audit** | One button runs every read-only check: updates, accounts, SSH (incl. 2FA and key types), firewall and open ports, brute-force protection, kernel hardening, AppArmor, auditd, certificates, backups, logging and Docker containers. |
 | **Results** | Grouped into Problems, Check errors, Notices, Not checked and Passed, each with evidence and a next step. A Markdown + JSON report is written to `~/fahimos-reports`. |
-| **Checklists** | 138 items in 8 lists: a full security checklist (2FA, SSH & Termius, server, network, updates, logs, backups, web, Docker, people), Linux basics, backup & recovery, GDPR/DSGVO, NIS2, ISO 27001, incident response, accounts & access. Items the server check can verify tick themselves. |
+| **Checklists** | 138 items in 8 lists: a full security checklist (2FA, SSH & Termius, server, network, updates, logs, backups, web, Docker, people), Linux basics, backup & recovery, GDPR/DSGVO, NIS2, ISO 27001, incident response, accounts & access. 45 items link to a server check. The remaining 93 require human review. |
 | **History & controls** | Every run is kept, and the BSI / ISO / GDPR / NIS2 controls it can observe are updated. |
-| **Security Center** | Continuous auditing and vulnerability management: 26 security tools (Trivy, Gitleaks, OSV-Scanner, Nuclei, Nmap, Lynis, Checkov…) behind isolated adapters, findings with permanent IDs and a verified lifecycle, MCP + HTTP API for Claude Code and Codex, SARIF/CycloneDX/SPDX/PDF exports. Press `x` or run `fahimos sec`. [Details](docs/security-center.md) |
+| **Security Center** | Manage findings, verify fixes and export reports. The catalogue distinguishes tools you can run from integrations that import or export data. Agent integrations support MCP and HTTP. Press `x` or run `fahimos sec`. [Details](docs/security-center.md) |
 
 ![Results](docs/img/results.png)
+
+## Checklist workbook
+
+| Review | Items | Review | Items |
+|---|---:|---|---:|
+| [Full security](docs/checklists.md#list-security) | 57 | [NIS2](docs/checklists.md#list-nis2) | 14 |
+| [Linux server basics](docs/checklists.md#list-linux) | 12 | [ISO/IEC 27001](docs/checklists.md#list-iso27001) | 18 |
+| [Backup and recovery](docs/checklists.md#list-backup) | 9 | [Incident response](docs/checklists.md#list-incident) | 8 |
+| [GDPR and DSGVO](docs/checklists.md#list-gdpr) | 11 | [Accounts and access](docs/checklists.md#list-access) | 9 |
+
+The [workbook](docs/checklists.md) includes all eight lists, examples of evidence to retain and the rules for automatic marks. Progress in the terminal stays in your local workspace.
 
 ![Checklists](docs/img/checklists.png)
 
@@ -90,9 +114,11 @@ The built-in server check reads local configuration, socket bindings and Docker 
 
 Open **Manuals → Compliance manual** or **X Center → Compliance** to review the rules offline. Use the arrows to change chapters and ES / EN to switch languages. The manual covers the live indicators, audit thresholds, evidence sources, skipped checks and all twelve review controls.
 
-[English manual](fahimos/content/compliance.en.md) · [Manual en español](fahimos/content/compliance.es.md)
+[Read the compliance manual](fahimos/content/compliance.en.md)
 
 ## Documentation
+
+Start with the [operator guide](docs/README.md) or go directly to the [checklist workbook](docs/checklists.md).
 
 - [Security Center](docs/security-center.md) — tools, findings lifecycle, agents (MCP / API), exports, retention
 - [Handbook](docs/handbook.md) — commands, data locations, agents (Codex / Claude Code skills), building
