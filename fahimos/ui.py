@@ -1,6 +1,6 @@
 """FAHIMOS OS terminal app.
 
-Home dashboard (live graphs) → Start check → live run → results.
+Home dashboard (live graphs) → Start audit → live run → results.
 Checklists, controls and manual hang off the home screen.
 
 """
@@ -103,7 +103,7 @@ class Navigation(Grid):
         for key, label in (("home", "Dashboard"), ("security", "X Center"), ("checklists", "Checklists"),
                            ("manual", "Manuals"), ("controls", "Controls")):
             yield Button(label, id="nav-" + key, classes="selected" if key == self.active_section else "")
-        yield Button("▶ Audit", id="nav-start")
+        yield Button("Start audit", id="nav-start")
 
     def on_resize(self, event):
         self.set_class(event.size.width < 74, "compact")
@@ -139,7 +139,7 @@ class MatrixStream(Static):
 
 
 class HomeScreen(Screen):
-    BINDINGS = [Binding("s", "start", "Start check"), Binding("x", "security", "Security Center"), Binding("l", "checklists", "Checklists"),
+    BINDINGS = [Binding("s", "start", "Start audit", show=False), Binding("x", "security", "Security Center"), Binding("l", "checklists", "Checklists"),
                 Binding("c", "controls", "Controls"), Binding("m", "manual", "Manual"), Binding("q", "app.quit", "Quit")]
 
     def compose(self) -> ComposeResult:
@@ -170,17 +170,16 @@ class HomeScreen(Screen):
                     yield Static(id="t-disk", classes="gtext")
             with Horizontal(id="bottom"):
                 with Vertical(classes="panel", id="newcard") as p:
-                    panel(p, "[6] New check")
+                    panel(p, "[6] Audit profile", "S to start")
                     with RadioSet(id="profiles"):
                         for i, (_pid, label, _hint) in enumerate(PROFILES):
                             yield RadioButton(label, value=i == 0)
                     yield Static(PROFILES[0][2], id="hint", classes="muted")
-                    yield Button("▶  Start check", id="start")
                     yield Static("Local diagnostics · no automatic fixes", classes="muted tiny")
                 with Vertical(classes="panel", id="historycard") as p:
                     panel(p, "[7] History")
                     yield ListView(id="history")
-                    yield Static("No check yet.\nPress Start check to record the state of this server.", id="empty", classes="muted")
+                    yield Static("No check yet.\nPress Start audit to record the state of this server.", id="empty", classes="muted")
                 with Vertical(classes="panel", id="listcard") as p:
                     panel(p, "[8] Checklists", "Enter opens")
                     yield ListView(id="lists")
@@ -265,7 +264,7 @@ class HomeScreen(Screen):
             t.append(sp(verdict(last["summary"])[1]), style=f"bold {LEVEL[run_level]}")
             t.append(sp(" — open it in History") if run_level in ("bad", "warn") else "", style=MUTED)
         else:
-            t.append("No check yet — press Start check (s) to look for problems.", style=MUTED)
+            t.append("No check yet — press Start audit (s) to look for problems.", style=MUTED)
         self.query_one("#status", Static).update(t)
 
     # ---------------------------------------------------------- lists
@@ -309,10 +308,6 @@ class HomeScreen(Screen):
 
     def on_radio_set_changed(self, event):
         self.query_one("#hint", Static).update(PROFILES[event.index][2])
-
-    def on_button_pressed(self, event):
-        if event.button.id == "start":
-            self.action_start()
 
     def on_list_view_selected(self, event):
         iid = event.item.id if event.item else ""
@@ -693,7 +688,7 @@ class ControlsScreen(Screen):
         try:
             s = self.app.ws.snapshot()
         except ValueError:
-            self.query_one("#detail", Static).update("No review yet. Run a check first: Start check fills the controls it can observe.")
+            self.query_one("#detail", Static).update("No review yet. Run a check first: Start audit fills the controls it can observe.")
             return
         self.records = sorted(s["tasks"], key=lambda t: (not t["expired"], t["result"] != "fail", t["control"]))
         self.query_one("#ctrlpanel").border_subtitle = f"{s['audit']['scope']} · revision {s['revision']}"
@@ -782,7 +777,7 @@ class ManualScreen(Screen):
             t.append("The graphs update every second: processor, memory, internet traffic (current download ↓ and "
                      "upload ↑ of this server, not a speed test) and disk. Each one has a plain sentence telling you "
                      "whether it is fine.\n\n")
-            t.append("Start check\n", style=f"bold {SKY}")
+            t.append("Start audit\n", style=f"bold {SKY}")
             t.append("Reads local system files, /proc and the Docker socket (read-only), saves every result on this "
                      "machine, updates the compliance controls it can observe and writes a Markdown + JSON report to "
                      "~/fahimos-reports.\n\n")
@@ -894,8 +889,6 @@ class Desk(App):
     #listcard {{width:1fr}}
     RadioSet {{background:{PANEL};border:none;width:100%}}
     RadioButton {{background:{PANEL}}}
-    #start {{width:100%;margin-top:1;height:3;background:{BLUE};color:{BG};border:none;text-style:bold}}
-    #start:focus, #start:hover {{background:{SKY};text-style:bold}}
     #history, #lists {{height:1fr}}
     .navigation {{height:3;grid-size:6 1;grid-rows:3;background:{BG}}}
     .navigation.compact {{height:6;grid-size:3 2;grid-rows:3 3}}
@@ -961,7 +954,7 @@ class Desk(App):
         self.security = SecurityStore(ws.path)
 
     def record_security(self, checks):
-        """Start check also feeds the Security Center: problems become tracked, verifiable findings."""
+        """Start audit also feeds the Security Center: problems become tracked, verifiable findings."""
         try:
             from .security.adapters import check_rule, parse_fahimos
             from .security.runner import local_target
@@ -980,7 +973,7 @@ class Desk(App):
         self.push_screen(HomeScreen())
 
     def update_controls(self):
-        """Start check also refreshes the compliance controls it can observe."""
+        """Start audit also refreshes the compliance controls it can observe."""
         try:
             try:
                 aid = self.ws.audit()["id"]

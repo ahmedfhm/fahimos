@@ -49,6 +49,7 @@ def test_navigation_all_buttons_and_compliance(tmp_path, monkeypatch):
         app = Desk(Workspace(), "es")
         async with app.run_test(size=(64, 26)) as pilot:
             await pilot.pause()
+            assert len(app.screen.query("Button")) == 6
             for section in ("controls", "checklists", "security", "manual"):
                 await pilot.click("#nav-" + section)
                 await pilot.pause()
