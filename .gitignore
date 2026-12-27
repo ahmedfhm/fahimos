@@ -6,3 +6,13 @@ build/
 dist/
 *.spec
 *.sqlite*
+
+# Local audit evidence and operator-only material
+.env
+.env.*
+!.env.example
+/fahimos-reports/
+/internal/
+/lynis-report.dat
+/SECURITY_FINDINGS.json
+/SECURITY_TASKS.md

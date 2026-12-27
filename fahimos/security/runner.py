@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .adapters import ADAPTERS, IMPORTERS, parse_cosign, parse_fahimos
+from .adapters import ADAPTERS, IMPORTERS, check_rule, parse_cosign, parse_fahimos
 from .catalog import INSTALLABLE, TOOLS
 from .sanitize import clean
 
@@ -219,6 +219,7 @@ def run_tool(tool, target, scope, cfg):
         if tool == "fahimos":
             from ..checks import PROFILE_STEPS, run_step
             checks = [c for step in PROFILE_STEPS["full"] for c in run_step(step)]
+            res["passes"] = [check_rule(c) for c in checks if c["status"] == "pass"]
             res["findings"] = parse_fahimos(checks, target)
             return res
         ad = ADAPTERS.get(tool)
@@ -296,6 +297,8 @@ def run_audit(store, folder, plan=None, tools=None, cfg=None, kind="scan", reque
                 r = fut.result()
                 store.record_tool(aid, r["tool"], r["target"], r["version"], r["status"], r["error"], r["duration"], len(r["findings"]))
                 if r["status"] == "ok":
+                    if r["tool"] == "fahimos":
+                        store.record_builtin_passes(aid, r["target"], r.get("passes", []))
                     store.ingest(aid, r["findings"])
                 else:
                     errors.append({"tool": r["tool"], "target": r["target"], "status": r["status"], "error": r["error"]})

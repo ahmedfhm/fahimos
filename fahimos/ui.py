@@ -772,12 +772,14 @@ class Desk(App):
     def record_security(self, checks):
         """Start check also feeds the Security Center: problems become tracked, verifiable findings."""
         try:
-            from .security.adapters import parse_fahimos
+            from .security.adapters import check_rule, parse_fahimos
             from .security.runner import local_target
             target = local_target()
             aid = self.security.start_audit(kind="scan", scope={"plan": [["fahimos", target]]}, requested_by="dashboard")
-            self.security.record_tool(aid, "fahimos", target, __import__("fahimos").__version__, found=0)
-            self.security.ingest(aid, parse_fahimos(checks, target))
+            findings = parse_fahimos(checks, target)
+            self.security.record_tool(aid, "fahimos", target, __import__("fahimos").__version__, found=len(findings))
+            self.security.record_builtin_passes(aid, target, [check_rule(c) for c in checks if c["status"] == "pass"])
+            self.security.ingest(aid, findings)
             self.security.finish_audit(aid)
         except Exception as exc:
             self.notify(f"Security Center not updated: {exc}", severity="warning")

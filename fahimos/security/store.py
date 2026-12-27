@@ -35,6 +35,8 @@ CREATE INDEX IF NOT EXISTS f_status ON findings(status);
 CREATE TABLE IF NOT EXISTS sightings(
   finding TEXT REFERENCES findings, audit TEXT REFERENCES audits, tool TEXT, at TEXT, evidence TEXT,
   line INTEGER, commit_sha TEXT, PRIMARY KEY(finding, audit, tool));
+CREATE TABLE IF NOT EXISTS builtin_passes(
+  audit TEXT REFERENCES audits, asset TEXT, rule TEXT, PRIMARY KEY(audit,asset,rule));
 CREATE TABLE IF NOT EXISTS events(
   seq INTEGER PRIMARY KEY, finding TEXT, at TEXT, actor TEXT, actor_kind TEXT, action TEXT,
   before TEXT, after TEXT, note TEXT, audit TEXT);
@@ -97,6 +99,10 @@ class SecurityStore:
         self.db = sqlite3.connect(self.path, isolation_level=None, timeout=10, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        with self.tx():
+            if "severity" not in {col[1] for col in self.db.execute("PRAGMA table_info(sightings)")}:
+                self.db.execute("ALTER TABLE sightings ADD COLUMN severity TEXT")
+                self.db.execute("UPDATE sightings SET severity=(SELECT severity FROM findings WHERE id=sightings.finding)")
         try:
             os.chmod(self.path, 0o600)
         except OSError:
@@ -159,6 +165,18 @@ class SecurityStore:
         self.db.execute("INSERT OR REPLACE INTO coverage VALUES(?,?,?,?,?,?,?,?)",
                         (aid, tool, asset, version or "", status, clean(error, 2000), duration, found))
 
+    def record_builtin_passes(self, aid, asset, rules):
+        with self.tx():
+            self._running(aid)
+            self.db.executemany("INSERT OR IGNORE INTO builtin_passes VALUES(?,?,?)",
+                                ((aid, asset, rule) for rule in rules))
+
+    def _checked_absence(self, aid, finding):
+        if finding["tool"] != "fahimos":
+            return True
+        return bool(self.one("SELECT 1 FROM builtin_passes WHERE audit=? AND asset=? AND rule=?",
+                             aid, finding["asset"], finding["rule"]))
+
     def ingest(self, aid, findings):
         """Store the normalised findings of one tool run. Returns {new, seen, reopened}."""
         self._running(aid)
@@ -192,6 +210,13 @@ class SecurityStore:
                     for k in ("cvss", "epss", "cwe"):           # enrich, never erase
                         if f[k] not in (None, "") and cur[k] in (None, ""):
                             upd[k] = f[k]
+                    if f["tool"] == "fahimos" and f["severity"] != cur["severity"]:
+                        manual = self.one("SELECT 1 FROM events WHERE finding=? AND action='edited' "
+                                          "AND json_type(after, '$.severity') IS NOT NULL", fid)
+                        if not manual:
+                            upd.update(severity=f["severity"], version=cur["version"] + 1)
+                            self._event(fid, "fahimos", "system", "reclassified", {"severity": cur["severity"]},
+                                        {"severity": f["severity"]}, audit=aid)
                     if cur["status"] == L.RESOLVED:
                         upd.update(status=L.REOPENED, version=cur["version"] + 1, resolved_at=None)
                         self._event(fid, f["tool"], "system", "reopened", {"status": L.RESOLVED}, {"status": L.REOPENED},
@@ -199,8 +224,9 @@ class SecurityStore:
                         counts["reopened"] += 1
                     self.db.execute(f"UPDATE findings SET {','.join(k + '=?' for k in upd)} WHERE id=?", (*upd.values(), fid))
                     counts["seen"] += 1
-                self.db.execute("INSERT OR REPLACE INTO sightings VALUES(?,?,?,?,?,?,?)",
-                                (fid, aid, f["tool"], ts, f["evidence"], f["line"], f["commit"]))
+                severity = row["severity"] if cur is None else upd.get("severity", cur["severity"])
+                self.db.execute("INSERT OR REPLACE INTO sightings(finding,audit,tool,at,evidence,line,commit_sha,severity) "
+                                "VALUES(?,?,?,?,?,?,?,?)", (fid, aid, f["tool"], ts, f["evidence"], f["line"], f["commit"], severity))
         return counts
 
     def finish_audit(self, aid, status="completed", errors=None):
@@ -221,6 +247,8 @@ class SecurityStore:
                     if not any((t, f["asset"]) in covered for t in tools):
                         continue
                     versions = {c["tool"]: c["version"] for c in cov}
+                    if f["id"] not in seen and not self._checked_absence(aid, f):
+                        continue
                     if f["id"] in seen:
                         result, evidence = "still_present", f"Detected again by audit {aid}"
                     else:
@@ -243,8 +271,8 @@ class SecurityStore:
             dur = (dt.datetime.fromisoformat(fin) - dt.datetime.fromisoformat(started)).total_seconds()
             summary = {"tools": len({c["tool"] for c in cov}), "findings_seen": len(seen),
                        "by_severity": {s: n for s, n in self.db.execute(
-                           "SELECT f.severity, COUNT(*) FROM sightings s JOIN findings f ON f.id=s.finding WHERE s.audit=? "
-                           "GROUP BY f.severity", (aid,))},
+                           "SELECT s.severity, COUNT(DISTINCT s.finding) FROM sightings s WHERE s.audit=? "
+                           "GROUP BY s.severity", (aid,))},
                        "new": len(self.rows("SELECT id FROM findings WHERE first_audit=?", aid))}
             self.db.execute("UPDATE audits SET finished=?, duration=?, status=?, errors=?, summary=?, tools=? WHERE id=?",
                             (fin, dur, status, j(errors or []), j(summary),
@@ -270,7 +298,7 @@ class SecurityStore:
 
     def audit_results(self, aid):
         a = self.audit(aid)
-        a["findings"] = self.rows("SELECT f.id, f.title, f.severity, f.status, f.asset, f.tool AS first_tool, s.tool, s.evidence "
+        a["findings"] = self.rows("SELECT f.id, f.title, s.severity, f.status, f.asset, f.tool AS first_tool, s.tool, s.evidence "
                                   "FROM sightings s JOIN findings f ON f.id=s.finding WHERE s.audit=? ORDER BY f.id", aid)
         return a
 
@@ -282,9 +310,9 @@ class SecurityStore:
         covered = {(tool_family(c["tool"]), c["asset"]) for c in self.rows("SELECT tool, asset FROM coverage WHERE audit=? AND status='ok'", newer)}
         fixed = []
         for fid in sorted(a - b):
-            f = self.one("SELECT asset FROM findings WHERE id=?", fid)
+            f = self.one("SELECT asset,tool,rule FROM findings WHERE id=?", fid)
             tools = {tool_family(r["tool"]) for r in self.rows("SELECT DISTINCT tool FROM sightings WHERE finding=?", fid)}
-            if any((t, f["asset"]) in covered for t in tools):
+            if any((t, f["asset"]) in covered for t in tools) and self._checked_absence(newer, f):
                 fixed.append(fid)
         reopened = sorted({r["finding"] for r in self.rows("SELECT finding FROM events WHERE audit=? AND action='reopened'", newer)})
         new = sorted(fid for fid in b - a if self.one("SELECT first_audit FROM findings WHERE id=?", fid)["first_audit"] == newer)
