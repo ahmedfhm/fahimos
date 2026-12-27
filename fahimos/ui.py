@@ -93,6 +93,12 @@ class TopBar(Static):
         return Text.assemble(left, NB * pad, right)
 
 
+SECTIONS = (
+    ("home", "Dashboard"), ("start", "Start audit"), ("checklists", "Checklists"),
+    ("security", "X Center"), ("manual", "Manuals"), ("controls", "Controls"),
+)
+
+
 class Navigation(Grid):
     """Persistent main sections with keyboard and mouse controls."""
     def __init__(self, active):
@@ -100,10 +106,8 @@ class Navigation(Grid):
         self.active_section = active
 
     def compose(self):
-        for key, label in (("home", "Dashboard"), ("security", "X Center"), ("checklists", "Checklists"),
-                           ("manual", "Manuals"), ("controls", "Controls")):
+        for key, label in SECTIONS:
             yield Button(label, id="nav-" + key, classes="selected" if key == self.active_section else "")
-        yield Button("Start audit", id="nav-start")
 
     def on_resize(self, event):
         self.set_class(event.size.width < 74, "compact")
@@ -814,8 +818,8 @@ class ManualScreen(Screen):
 
 
 class Desk(App):
-    BINDINGS = [Binding(f"f{i}", f"section('{section}')", section.title(), show=False)
-                for i, section in enumerate(("home", "security", "checklists", "manual", "controls", "start"), 1)]
+    BINDINGS = [Binding(f"f{i}", f"section('{section}')", label, show=False)
+                for i, (section, label) in enumerate(SECTIONS, 1)]
 
     def action_section(self, key):
         current = self.screen

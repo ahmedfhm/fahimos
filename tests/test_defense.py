@@ -49,7 +49,10 @@ def test_navigation_all_buttons_and_compliance(tmp_path, monkeypatch):
         app = Desk(Workspace(), "es")
         async with app.run_test(size=(64, 26)) as pilot:
             await pilot.pause()
-            assert len(app.screen.query("Button")) == 6
+            assert [button.id for button in app.screen.query("Button")] == [
+                "nav-home", "nav-start", "nav-checklists", "nav-security", "nav-manual", "nav-controls"]
+            await pilot.press("f3")
+            assert app.screen.query_one(".navigation").active_section == "checklists"
             for section in ("controls", "checklists", "security", "manual"):
                 await pilot.click("#nav-" + section)
                 await pilot.pause()
@@ -61,7 +64,7 @@ def test_navigation_all_buttons_and_compliance(tmp_path, monkeypatch):
             await pilot.press("right")
             await pilot.click("#language")
             assert app.screen.index == 1 and app.screen.language == "en"
-            await pilot.press("f2")
+            await pilot.press("f4")
             await pilot.pause()
             app.screen.query_one(TabbedContent).active = "t-compliance"
             await pilot.pause()
@@ -74,7 +77,7 @@ def test_navigation_all_buttons_and_compliance(tmp_path, monkeypatch):
             from textual.widgets import RadioButton
             app.screen.query(RadioButton)[2].value = True
             await pilot.pause()
-            await pilot.press("f5")
+            await pilot.press("f6")
             await pilot.click("#nav-start")
             assert app.screen.profile == "access"
             await pilot.press("escape")
