@@ -91,3 +91,31 @@ def test_manual_matches_control_catalog():
         assert manual.count("\n## ") == 12
         assert all(control in manual for control in CONTROLS)
         assert all(state in manual for state in ("PASS", "SKIP", "WARN", "FAIL", "ERROR"))
+
+
+def test_daily_reports(tmp_path, monkeypatch):
+    import datetime as dt
+    import json
+    from fahimos.checks import hardening
+
+    folder = tmp_path / "var/lib/fahimos-malware"
+    folder.mkdir(parents=True)
+    assert all(c["status"] == "skip" for c in defense.scheduled_results(tmp_path))
+
+    async def fake(key):
+        if key == "chkrootkit":
+            raise RuntimeError("private")
+        return defense.result(key, int(key == "clamav"), 0)
+
+    monkeypatch.setattr(defense, "scan", fake)
+    asyncio.run(defense.collect_daily(folder))
+    rows = [c for c in hardening(tmp_path) if c["category"] == "malware"]
+    assert [c["status"] for c in rows] == ["pass", "error", "fail"]
+    for path in folder.glob("*.json"):
+        data = json.loads(path.read_text())
+        assert set(data) == {"engine", "checkedAt", "status"}
+        data["checkedAt"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)).isoformat()
+        path.write_text(json.dumps(data))
+    assert [c["status"] for c in defense.scheduled_results(tmp_path)] == ["warn", "error", "fail"]
+    (folder / "rkhunter.json").write_text("{")
+    assert next(defense.scheduled_results(tmp_path))["status"] == "error"

@@ -90,6 +90,8 @@ Evidence is limited to 4096 bytes with a boolean ok and timezone-aware checkedAt
 
 Each engine has 600 seconds. Missing tools and insufficient rootkit privileges leave the check skipped. Reports store summary outcomes. The full profile lists optional rootkit tools as inventory only.
 
+Full, System and X Center read daily engine results. Missing records show SKIP and invalid records show ERROR. After 36 hours PASS and SKIP become WARN. Detections remain FAIL. On Debian or Ubuntu with systemd an administrator can run `sudo sh packaging/install-malware.sh` from a verified checkout to scan now and daily at 02:45 UTC.
+
 ## Findings and review
 
 **Security Center.** Built-in FAIL maps to high, WARN to medium and ERROR to low. PASS and SKIP create no new findings. External engines supply their own severity. Compare tool, version, asset and coverage before comparing findings.

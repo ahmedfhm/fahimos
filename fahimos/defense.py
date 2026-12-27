@@ -1,10 +1,18 @@
 """Explicit local scanner jobs. Keep raw records and file names out of reports."""
 import asyncio
+import datetime as dt
+import json
+import tempfile
 import os
 import signal
 from pathlib import Path
 
-from .checks import C
+if __name__ != "__main__":
+    from .checks import C
+else:
+    # The standalone systemd collector needs only the verdict.
+    def C(category, target, title, status, evidence, remediation=""):
+        return {"status": status}
 
 SCANNERS = {
     "rkhunter": ("Rootkit Hunter", "rkhunter", ["--check", "--skip-keypress", "--report-warnings-only", "--nocolors", "--nolog"]),
@@ -75,3 +83,54 @@ async def scan(tool, timeout=600):
         if isinstance(exc, asyncio.CancelledError):
             raise
         return C("malware", binary, name, "error", "Scanner exceeded its time limit.")
+
+
+def scheduled_results(root=Path("/")):
+    from .audit_evidence import checked_at
+
+    for key, (name, _, _) in SCANNERS.items():
+        path = root / "var/lib/fahimos-malware" / (key + ".json")
+        status, message = "error", "Invalid scheduled scan record."
+        try:
+            with path.open("rb") as stream:
+                raw = stream.read(1025)
+            if len(raw) > 1024:
+                raise ValueError()
+            record = json.loads(raw)
+            stamp = checked_at(record["checkedAt"])
+            state = record["status"]
+            if record["engine"] != key or state not in ("pass", "fail", "error", "warn", "skip"):
+                raise ValueError()
+            status = state
+            message = stamp.isoformat() + " · " + {
+                "pass": "No alerts in scope.", "fail": "Detection reported. Investigate locally.",
+                "error": "Incomplete scan.", "warn": "Diagnostics require review.",
+                "skip": "Engine unavailable or permission missing.",
+            }[state]
+            if dt.datetime.now(dt.timezone.utc) - stamp >= dt.timedelta(hours=36):
+                message = "Stale · " + message
+                if status in ("pass", "skip"):
+                    status = "warn"
+        except FileNotFoundError:
+            status, message = "skip", "No scheduled result."
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
+            pass
+        yield C("malware", "scheduled/" + key, name, status, message,
+                "Review fahimos-malware.timer, scanner configuration and local diagnostics.")
+
+
+async def collect_daily(directory):
+    for key in SCANNERS:
+        try:
+            status = (await scan(key))["status"]
+        except Exception:
+            status = "error"
+        record = {"engine": key, "status": status, "checkedAt": dt.datetime.now(dt.timezone.utc).isoformat()}
+        with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as out:
+            json.dump(record, out)
+        os.chmod(out.name, 0o644)
+        os.replace(out.name, directory / (key + ".json"))
+
+
+if __name__ == "__main__":
+    asyncio.run(collect_daily(Path("/var/lib/fahimos-malware")))

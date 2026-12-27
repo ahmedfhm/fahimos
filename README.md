@@ -22,7 +22,7 @@ Use the top navigation with the mouse or press **X** for Security Center, **L** 
 
 ![Malware controls](docs/img/malware.png)
 
-**X Center → Malware** shows engine availability and the latest completed scan. The optional engines come from your operating system. See [local malware checks](docs/security.md#local-malware-checks) for permissions and coverage.
+**X Center → Malware** shows engine availability, scheduled results and the latest manual scan. The optional engines come from your operating system. See [local malware checks](docs/security.md#local-malware-checks) for permissions and coverage.
 
 <details>
 <summary>Other ways to install</summary>
