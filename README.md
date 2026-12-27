@@ -50,7 +50,7 @@ pipx install git+https://github.com/ahmedfhm/fahimos
 | | |
 |---|---|
 | **Live dashboard** | Processor, memory, internet traffic (↓ in / ↑ out) and disk, updated every second, each with a plain verdict such as *Calm — the processor has plenty of room*. |
-| **Start check** | One button runs every read-only check: updates, accounts, SSH (incl. 2FA and key types), firewall and open ports, brute-force protection, kernel hardening, AppArmor, auditd, certificates, backups, logging and Docker containers. |
+| **Start audit** | One button runs every read-only check: updates, accounts, SSH (incl. 2FA and key types), firewall and open ports, brute-force protection, kernel hardening, AppArmor, auditd, certificates, backups, logging and Docker containers. |
 | **Results** | Grouped into Problems, Check errors, Notices, Not checked and Passed, each with evidence and a next step. A Markdown + JSON report is written to `~/fahimos-reports`. |
 | **Checklists** | 138 items in 8 lists: a full security checklist (2FA, SSH & Termius, server, network, updates, logs, backups, web, Docker, people), Linux basics, backup & recovery, GDPR/DSGVO, NIS2, ISO 27001, incident response, accounts & access. Items the server check can verify tick themselves. |
 | **History & controls** | Every run is kept, and the BSI / ISO / GDPR / NIS2 controls it can observe are updated. |
@@ -65,7 +65,7 @@ pipx install git+https://github.com/ahmedfhm/fahimos
 | Key | Where | What |
 |---|---|---|
 | F1–F6 | Main sections | Dashboard, X Center, Checklists, Manuals, Controls, run selected audit |
-| `s` | Dashboard | Start check |
+| `s` | Dashboard | Start audit |
 | `x` | Dashboard | Security Center (findings, audits, agents, reports) |
 | `l` | Dashboard | Checklists (`Space` ticks an item, `Tab` switches panel) |
 | `c` / `m` | Dashboard | Compliance controls / manual |
