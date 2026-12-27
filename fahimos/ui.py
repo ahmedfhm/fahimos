@@ -2,11 +2,13 @@
 
 Home dashboard (live graphs) → Start check → live run → results.
 Checklists, controls and manual hang off the home screen.
-Colours follow the EasySadaqa palette.
+
 """
 import asyncio
 import datetime as dt
 import socket
+import os
+from .defense import scan
 from pathlib import Path
 
 from rich.text import Text
@@ -23,11 +25,11 @@ from .engine import collect
 from .metrics import Metrics, cpu_word, disk_word, human_rate, human_size, load_word, mem_word, net_word, uptime_text
 from .runs import Runs, duration, export
 
-# EasySadaqa palette (dark theme)
-BG, PANEL, SOFT, LINE = "#121e20", "#172326", "#1d3032", "#263d40"
+
+BG, PANEL, SOFT, LINE = "#050d10", "#09181b", "#10282a", "#235055"
 TEXT, MUTED = "#f1fbfa", "#8fa9a6"
-TEAL, TEAL_HI, TEAL_LO = "#3aa39d", "#6ed4cd", "#1f5f5b"
-NAVY, GOLD, GREEN, RED = "#0d346b", "#fbbf24", "#86efac", "#f87171"
+TEAL, TEAL_HI, TEAL_LO = "#41db9c", "#6cffba", "#154c41"
+NAVY, GOLD, GREEN, RED = "#103137", "#fbbf24", "#86efac", "#f87171"
 
 REPORTS = "~/fahimos-reports"
 STEP_TIMEOUT = 60
@@ -78,7 +80,7 @@ def panel(widget, title, subtitle=""):
 
 
 class TopBar(Static):
-    """FAHIM in teal, OS in gold, on EasySadaqa navy."""
+    """Session and host header."""
 
     def __init__(self, section):
         super().__init__(classes="topbar")
@@ -94,12 +96,65 @@ class TopBar(Static):
         return Text.assemble(left, NB * pad, right)
 
 
+class Navigation(Horizontal):
+    """Persistent main sections with keyboard and mouse controls."""
+    def __init__(self, active):
+        super().__init__(classes="navigation")
+        self.active_section = active
+
+    def compose(self):
+        for key, label in (("home", "Dashboard"), ("security", "X Center"), ("checklists", "Checklists"),
+                           ("manual", "Manuals"), ("controls", "Controls")):
+            yield Button(label, id="nav-" + key, classes="selected" if key == self.active_section else "")
+        yield Button("▶ Audit", id="nav-start")
+
+    def on_button_pressed(self, event):
+        event.stop()
+        key = event.button.id[4:]
+        if key == self.active_section:
+            return
+        if key == "start":
+            if isinstance(self.screen, HomeScreen):
+                self.screen.action_start()
+            else:
+                self.app.push_screen(RunScreen("full"))
+            return
+        while not isinstance(self.app.screen, HomeScreen):
+            self.app.pop_screen()
+        if key != "home":
+            getattr(self.app.screen, "action_" + key)()
+
+
+class MatrixStream(Static):
+    def on_mount(self):
+        self.frame = 0
+        if os.getenv("FAHIMOS_REDUCED_MOTION") == "1":
+            self.display = False
+        else:
+            self.set_interval(0.12, self.draw_frame)
+
+    def draw_frame(self):
+        self.frame += 1
+        output = Text()
+        for row in range(self.size.height):
+            if row:
+                output.append("\n")
+            for column in range(self.size.width):
+                head = (self.frame // (column % 3 + 1) + column * column + 5 * column) % 11
+                distance = (head - row) % 11
+                glyph = "0123456789ABCDEF"[(column * 13 + row * 7 + self.frame // 3) % 16]
+                output.append(glyph if distance < 6 else " ",
+                              style=("#c2ffe5", TEAL_HI, "#28ab76", "#187354", "#115238", "#10382b")[min(distance, 5)])
+        self.update(output)
+
+
 class HomeScreen(Screen):
     BINDINGS = [Binding("s", "start", "Start check"), Binding("x", "security", "Security Center"), Binding("l", "checklists", "Checklists"),
                 Binding("c", "controls", "Controls"), Binding("m", "manual", "Manual"), Binding("q", "app.quit", "Quit")]
 
     def compose(self) -> ComposeResult:
         yield TopBar("Dashboard")
+        yield Navigation("home")
         with VerticalScroll(id="homescroll"):
             with Horizontal(id="toprow"):
                 yield panel(Static(id="logo", classes="panel"), "[0] FAHIMOS OS")
@@ -131,7 +186,7 @@ class HomeScreen(Screen):
                             yield RadioButton(label, value=i == 0)
                     yield Static(PROFILES[0][2], id="hint", classes="muted")
                     yield Button("▶  Start check", id="start")
-                    yield Static("Read-only · nothing on the server is changed", classes="muted tiny")
+                    yield Static("Local diagnostics · no automatic fixes", classes="muted tiny")
                 with Vertical(classes="panel", id="historycard") as p:
                     panel(p, "[7] History")
                     yield ListView(id="history")
@@ -142,7 +197,7 @@ class HomeScreen(Screen):
         yield Footer()
 
     def on_mount(self):
-        self.query_one("#start", Button).focus()
+        self.query_one("#nav-start", Button).focus()
         self.refresh_metrics()
         self.set_interval(1, self.refresh_metrics)
 
@@ -205,7 +260,7 @@ class HomeScreen(Screen):
         last = next((r for r in self.app.runs.list(5) if r["status"] == "completed"), None)
         run_level = verdict(last["summary"])[0] if last else "muted"
         worst = "bad" if "bad" in levels or run_level == "bad" else "warn" if "warn" in levels or run_level == "warn" else "ok"
-        headline = {"ok": "All good", "warn": "Worth a look", "bad": "Needs attention"}[worst]
+        headline = {"ok": "Vitals stable", "warn": "Worth a look", "bad": "Needs attention"}[worst]
         t = Text()
         t.append(f" {headline} ", style=f"bold {BG} on {LEVEL[worst]}")
         t.append("\n\n")
@@ -248,7 +303,12 @@ class HomeScreen(Screen):
         items = []
         for l in LISTS:
             done, total = ticks.progress(l["id"])
-            items.append(ListItem(Label(Text.assemble((sp(f"{l['title']:<24}"), TEXT), meter(done, total, 8), (sp(f" {done}/{total}"), MUTED))), id="list-" + l["id"]))
+            width = max(10, (lv.size.width or (self.app.size.width - 34) // 2 - 5) - 8)
+            name = l["title"]
+            if len(name) > width:
+                name = name[:width - 1] + "…"
+            label = Text.assemble((sp(name.ljust(width)), TEXT), (sp(f" {done}/{total}"), MUTED))
+            items.append(ListItem(Label(label), id="list-" + l["id"]))
         await lv.extend(items)
         if idx is not None:
             lv.index = idx
@@ -299,14 +359,15 @@ class RunScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield TopBar("Running · " + profile_label(self.profile))
-        with Vertical(classes="panel", id="runcard") as p:
+        with VerticalScroll(classes="panel", id="runcard") as p:
             panel(p, "[1] " + profile_label(self.profile))
             yield Static("Preparing check …", id="phase")
             yield ProgressBar(total=len(self.steps) + 2, show_eta=False, id="bar")
-            yield Static(id="steps")
+            yield MatrixStream(id="rain")
             yield Static(id="counts", classes="muted")
+            yield Static(id="steps")
             yield Static("Running for 0 s · Esc cancels", id="elapsed", classes="muted")
-            yield Static("Read-only · nothing on the server is changed.", classes="muted tiny")
+            yield Static("Local diagnostic tools · no automatic fixes", classes="muted tiny")
         yield Footer()
 
     def on_mount(self):
@@ -337,6 +398,10 @@ class RunScreen(Screen):
                 t.append(NB * 2 + "●" + NB, style=f"bold {TEAL_HI}"); t.append(sp(label + "  (running)") + "\n", style="bold")
             else:
                 t.append(NB * 2 + "○" + NB, style=MUTED); t.append(sp(label) + "\n", style=MUTED)
+        if self.size.height < 30 and len(self.steps) > 5:
+            lines = t.split()
+            first = max(0, min(active - 2, len(lines) - 5))
+            t = Text("\n").join(lines[first:first + 5])
         self.query_one("#steps", Static).update(t)
         s = summary(self.results)
         counts = Text(sp(f"{len(self.results)} results so far"))
@@ -354,7 +419,10 @@ class RunScreen(Screen):
             self.query_one("#phase", Static).update(Text(f"Step {i + 1} of {total}: {STEP_LABELS[step]}", style="bold"))
             self.render_steps(i)
             try:
-                found = await asyncio.wait_for(asyncio.to_thread(run_step, step), STEP_TIMEOUT)
+                if self.profile == "malware":
+                    found = [await scan(step)]
+                else:
+                    found = await asyncio.wait_for(asyncio.to_thread(run_step, step), STEP_TIMEOUT)
             except asyncio.TimeoutError:
                 found = [{"category": step, "target": STEP_LABELS[step], "title": "Step timed out", "status": "error",
                           "evidence": f"No answer within {STEP_TIMEOUT} s; the run continued without it.",
@@ -507,6 +575,7 @@ class ChecklistsScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield TopBar("Checklists")
+        yield Navigation("checklists")
         with Horizontal(id="clbody"):
             with Vertical(classes="panel", id="clists") as p:
                 panel(p, "[1] Checklists")
@@ -622,6 +691,7 @@ class ControlsScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield TopBar("Controls")
+        yield Navigation("controls")
         with Vertical(classes="panel", id="ctrlpanel") as p:
             panel(p, "[1] Controls")
             yield ListView(id="controls")
@@ -661,8 +731,10 @@ class ManualScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield TopBar("Manual")
+        yield Navigation("manual")
         with VerticalScroll(classes="panel", id="manual") as p:
-            panel(p, "[1] How FAHIMOS OS works")
+            panel(p, " Operator manual ", " ↑ ↓  Scroll ")
+            yield Static("01   /   GETTING STARTED", classes="chapter")
             t = Text()
             t.append("The dashboard\n", style=f"bold {TEAL_HI}")
             t.append("The graphs update every second: processor, memory, internet traffic (current download ↓ and "
@@ -679,11 +751,23 @@ class ManualScreen(Screen):
                                ("skip", "not available here or needs root (sudo fahimos)"),
                                ("pass", "fine")):
                 t.append(f" {ICON[k]} {STATUS_LABELS[k]}", style=f"bold {COLOR[k]}"); t.append(f" — {meaning}\n")
+            yield Static(t)
+            yield Static("02   /   SECURITY CENTER", classes="chapter")
+            yield Static("Open X Center to review Findings. Select a row to read the evidence. "
+                         "Filter by severity or tool. Press T to change status and V to verify a fix. "
+                         "Audit History compares runs and distinguishes missing coverage from a verified fix.\n")
+            yield Static("03   /   MALWARE & ROOTKITS", classes="chapter")
+            yield Static("Choose Malware in X Center or run fahimos check malware. Rootkit Hunter and chkrootkit "
+                         "inspect the host with administrator privileges. ClamAV scans /tmp and /var/tmp. "
+                         "Review warnings locally. Check engine permissions and signature updates after an error. "
+                         "Esc cancels an active scan. Set FAHIMOS_REDUCED_MOTION=1 for a still progress view.\n")
+            yield Static("04   /   CHECKLISTS & REFERENCES", classes="chapter")
+            t = Text()
             t.append("\nChecklists\n", style=f"bold {TEAL_HI}")
             t.append("Linux basics, backups, GDPR, NIS2, ISO 27001, incident response and access. Tick items with Space. "
                      "Items the server check can verify are ticked automatically when the check passes.\n\n")
             t.append("Review guidance\n", style=f"bold {TEAL_HI}")
-            t.append(GUIDE["en"] + "\n\n")
+            t.append(GUIDE.get(self.app.lang, GUIDE["en"]) + "\n\n")
             t.append("References\n", style=f"bold {TEAL_HI}")
             for kind, name, url in REFS.values():
                 t.append(f" {name}", style="bold"); t.append(f" · {kind}\n {url}\n", style=MUTED)
@@ -719,11 +803,11 @@ class Desk(App):
     #toprow > .panel {{height:100%}}
     #logo {{width:46}}
     #status {{width:1fr}}
-    #graphs {{height:10}}
+    #graphs {{height:11}}
     .graph {{width:1fr}}
-    .gtext {{height:3}}
+    .gtext {{height:4}}
     #diskbar {{height:1;margin-top:1}}
-    #bottom {{height:1fr;min-height:14}}
+    #bottom {{height:1fr;min-height:18}}
     #newcard {{width:34}}
     #historycard {{width:1fr}}
     #listcard {{width:1fr}}
@@ -732,7 +816,19 @@ class Desk(App):
     #start {{width:100%;margin-top:1;height:3;background:{TEAL};color:{BG};border:none;text-style:bold}}
     #start:focus, #start:hover {{background:{TEAL_HI};text-style:bold}}
     #history, #lists {{height:1fr}}
-    #runcard {{height:auto;margin:1 2}}
+    .navigation {{height:3;background:{BG};overflow-x:auto}}
+    .navigation Button {{min-width:8;width:1fr;border:none;background:{PANEL};color:{MUTED};height:3}}
+    .navigation Button.selected {{color:{TEAL_HI};border-bottom:heavy {TEAL};text-style:bold}}
+    .navigation Button:hover, .navigation Button:focus {{background:{TEAL_LO};color:white}}
+    #nav-start {{background:{TEAL_HI};color:{BG};text-style:bold}}
+    #rain {{height:4;background:{BG};margin-bottom:1}}
+    #runcard {{height:1fr;margin:0 1}}
+    #runcard #steps {{height:auto}}
+    #manual {{height:1fr;padding:1 3}}
+    #manual Static {{height:auto}}
+    #manual .chapter {{color:{TEAL_HI};text-style:bold;background:{SOFT};padding:1 2;margin-bottom:1}}
+    Tabs Tab.-active {{color:{TEAL_HI};text-style:bold}}
+
     #bar {{margin:1 0;width:100%}}
     #bar Bar {{width:1fr}}
     #bar Bar > .bar--bar {{color:{TEAL_HI};background:{SOFT}}}

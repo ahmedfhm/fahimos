@@ -59,3 +59,17 @@ The Security Center requires an explicit pass for the same built-in rule and tar
 New built-in Markdown and JSON reports are written with owner-only permissions. Existing exports can contain identifying host details. Use synthetic examples in public issues or pull requests.
 
 For a user-managed installation without a system evidence directory, create `~/.local/share/fahimos/evidence/` (or `$FAHIMOS_HOME/evidence/`). The same result filenames and `tls/` layout apply. A weekly audit may also place `lynis-report.dat` there when the system report is absent. Results from a user-managed installation describe that user’s observations.
+
+## Local malware checks
+
+Select X Center → Malware → Run malware audit, or run `fahimos check malware --json`. The normal full check stays local and reads configuration. The separate malware profile invokes these optional system binaries sequentially with a ten-minute limit per engine.
+
+| Engine | Scope | How to read the result |
+|---|---|---|
+| Rootkit Hunter | Host files and indicators using the installed policy | Review warnings with the administrator. Changes can be legitimate package updates. |
+| chkrootkit | Host rootkit indicators | Any diagnostic output in quiet mode requires review. |
+| ClamAV | Recursive scan of /tmp and /var/tmp, with symlink traversal disabled | A detection requires investigation. Read errors or missing signatures can prevent coverage. |
+
+On Debian or Ubuntu an administrator can install the optional engines with `apt install rkhunter chkrootkit clamav`. Review the distribution defaults, signature freshness and scheduled jobs. Use a trusted root-owned installation for the two privileged host checks. FAHIMOS runs the installed tools with the current user's permissions. It never requests a password, removes files, accepts a baseline or updates scanner databases. Engines can write their own logs and temporary data. The audit stores summary outcomes. Inspect detailed warnings locally with the relevant engine.
+
+An unavailable engine is skipped. A scan of temporary files covers a different scope from the upload workflow test. Esc cancels an active dashboard scan. Each run has its own entry in History with a Markdown and JSON report.

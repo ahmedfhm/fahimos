@@ -52,14 +52,17 @@ fi
 echo "Checksum OK"
 
 mkdir -p "$DEST"
-install -m 755 "$TMP/$ASSET" "$DEST/fahimos"
+CANDIDATE=$(mktemp "$DEST/.fahimos.XXXXXXXX")
+trap 'rm -rf "$TMP"; rm -f "$CANDIDATE"' EXIT INT TERM
+install -m 755 "$TMP/$ASSET" "$CANDIDATE"
 
-if ! "$DEST/fahimos" --version >/dev/null 2>&1; then
-  echo "Installed to $DEST/fahimos but it does not start on this system." >&2
+if ! "$CANDIDATE" --version >/dev/null 2>&1; then
+  echo "The downloaded binary does not start on this system." >&2
   echo "Install from source instead: pipx install git+https://github.com/$REPO" >&2
   exit 1
 fi
 
+mv -fT "$CANDIDATE" "$DEST/fahimos"
 echo "Installed $("$DEST/fahimos" --version) to $DEST/fahimos"
 
 # Make the "fahimos" command available in the shell.
@@ -69,7 +72,9 @@ case ":$PATH:" in
 esac
 if [ "$ON_PATH" = 0 ] && [ "${FAHIMOS_NO_PATH:-}" != 1 ]; then
   MARK="# Added by the FAHIMOS OS installer"
-  LINE="export PATH=\"$DEST:\$PATH\""
+  # Quote the directory literally in shell startup files.
+  QUOTED=$(printf '%s' "$DEST" | sed "s/'/'\\\\''/g")
+  LINE="export PATH='$QUOTED':\$PATH"
   for rc in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
     case "$rc" in
       */.profile) ;;                                  # always ensure ~/.profile (login shells)
@@ -81,20 +86,12 @@ if [ "$ON_PATH" = 0 ] && [ "${FAHIMOS_NO_PATH:-}" != 1 ]; then
     fi
   done
   if [ -d "$HOME/.config/fish" ] && command -v fish >/dev/null 2>&1; then
-    fish -c "fish_add_path -U '$DEST'" >/dev/null 2>&1 && echo "Added $DEST to PATH for fish"
-  fi
-  # Usable at once for every user when /usr/local/bin is writable
-  if [ "$DEST" != /usr/local/bin ] && [ -w /usr/local/bin ] && [ ! -e /usr/local/bin/fahimos ]; then
-    ln -s "$DEST/fahimos" /usr/local/bin/fahimos && ON_PATH=1 && echo "Linked /usr/local/bin/fahimos"
+    fish -c 'fish_add_path -U "$argv[1]"' "$DEST" >/dev/null 2>&1 && echo "Added $DEST to PATH for fish"
   fi
 fi
 
-if [ "$ON_PATH" = 1 ]; then
-  echo "Ready. Start it with: fahimos"
-elif [ -t 1 ] && [ -r /dev/tty ] && [ "${FAHIMOS_NO_SHELL:-}" != 1 ] && [ -n "${SHELL:-}" ]; then
-  echo "Ready. Opening a new shell where the command works (type exit to return)."
-  echo "Start it with: fahimos"
-  PATH="$DEST:$PATH" exec "$SHELL" -l </dev/tty
-else
-  echo "Ready. Open a new terminal (or run: export PATH=\"$DEST:\$PATH\") and start it with: fahimos"
+echo "Ready. Launch with fahimos"
+if [ "${FAHIMOS_NO_START:-0}" != 1 ] && [ "${FAHIMOS_NO_SHELL:-0}" != 1 ] &&
+   [ -t 1 ] && ( : </dev/tty ) 2>/dev/null; then
+  PATH="$DEST:$PATH" "$DEST/fahimos" </dev/tty
 fi

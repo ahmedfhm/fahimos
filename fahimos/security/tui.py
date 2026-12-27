@@ -13,8 +13,8 @@ from textual.widgets import (Button, DataTable, Footer, Input, Label, ListItem, 
 from . import lifecycle as L
 from .catalog import TOOLS
 
-BG, PANEL, LINE, TEXT, MUTED = "#121e20", "#172326", "#263d40", "#f1fbfa", "#8fa9a6"
-TEAL, TEAL_HI, GOLD, GREEN, RED, NAVY = "#3aa39d", "#6ed4cd", "#fbbf24", "#86efac", "#f87171", "#0d346b"
+BG, PANEL, LINE, TEXT, MUTED = "#050d10", "#09181b", "#235055", "#f1fbfa", "#8fa9a6"
+TEAL, TEAL_HI, GOLD, GREEN, RED, NAVY = "#41db9c", "#6cffba", "#fbbf24", "#86efac", "#f87171", "#103137"
 SEV_COLOR = {"critical": "#ff4d6d", "high": RED, "medium": GOLD, "low": TEAL_HI, "info": MUTED}
 STATUS_COLOR = {L.OPEN: TEXT, L.CONFIRMED: TEXT, L.ASSIGNED: TEAL_HI, L.IN_PROGRESS: TEAL_HI, L.PENDING_REVIEW: GOLD,
                 L.PENDING_VERIFICATION: GOLD, L.RESOLVED: GREEN, L.REOPENED: RED, L.FALSE_POSITIVE: MUTED, L.ACCEPTED_RISK: MUTED}
@@ -24,7 +24,7 @@ SECTION_CATEGORIES = {
     "Git": ("secret", "code", "dependency"),
     "Infrastructure": ("infrastructure", "container", "iac", "runtime", "supplychain", "other"),
 }
-TABS = ["Overview", "Audit History", "Findings", "Remediation", "AI Agents", "Network", "API", "Git", "Infrastructure",
+TABS = ["Overview", "Malware", "Audit History", "Findings", "Remediation", "AI Agents", "Network", "API", "Git", "Infrastructure",
         "Compliance", "Reports"]
 
 
@@ -81,11 +81,29 @@ class SecurityScreen(Screen):
         self.rows = {}
 
     def compose(self):
-        from ..ui import TopBar
+        from ..ui import Navigation, TopBar
+        from ..defense import SCANNERS, executable
         yield TopBar("Security Center")
+        yield Navigation("security")
         with TabbedContent(id="sectabs"):
             with TabPane("Overview", id="t-overview"):
-                yield Static(id="ov-main")
+                with VerticalScroll():
+                    yield Static(id="ov-main")
+            with TabPane("Malware", id="t-malware"):
+                with VerticalScroll(id="malware-panel"):
+                    yield Static("LOCAL DEFENSE   /   Malware & rootkits", classes="chapter")
+                    for key, (name, binary, _) in SCANNERS.items():
+                        path = executable(key)
+                        state = "Available" if path else "Missing"
+                        if key != "clamav" and path and os.geteuid() != 0:
+                            state = "Requires root"
+                        scope = "Temporary files in /tmp and /var/tmp" if key == "clamav" else "Host rootkit indicators"
+                        package = "clamav" if key == "clamav" else binary
+                        yield Static(Text.assemble((name + "   ", "bold " + TEAL_HI), (state, GREEN if state == "Available" else GOLD),
+                                                   "\n" + scope + "  ·  " + (path or "Debian/Ubuntu: apt install " + package) + "\n"))
+                    yield Button("▶ Run malware audit", id="run-malware", variant="success")
+                    yield Static("Up to 10 minutes per engine. No automatic removal. Esc cancels the scan.", classes="muted")
+                    yield Static(id="last-malware")
             with TabPane("Audit History", id="t-audits"):
                 yield DataTable(id="audits", cursor_type="row", zebra_stripes=True)
                 yield Static(id="audit-diff", classes="secdetail")
@@ -141,7 +159,17 @@ class SecurityScreen(Screen):
                     owner=val("#f-owner"), project=val("#f-project"), since=since,
                     text=self.query_one("#f-text", Input).value.strip() or None, active_only=val("#f-status") is None)
 
+    def on_screen_resume(self):
+        if self.is_mounted:
+            self.action_refresh()
+
     def action_refresh(self):
+        latest = next((r for r in self.app.runs.list(100) if r["profile"] == "malware" and r["status"] == "completed"), None)
+        if latest:
+            lines = [f"Last audit  ·  {latest['finished']}"]
+            lines.extend(f"{c['title']}  /  {c['status'].upper()}  ·  {c['evidence']}"
+                         for c in self.app.runs.checks(latest["id"]))
+            self.query_one("#last-malware", Static).update(Text("\n".join(lines)))
         s = self.store
         allf = s.find(limit=5000)
         for sel, values in (("#f-tool", sorted({r["tool"] for r in s.rows("SELECT DISTINCT tool FROM sightings")})),
@@ -386,6 +414,10 @@ class SecurityScreen(Screen):
         return path
 
     def on_button_pressed(self, e):
+        if e.button.id == "run-malware":
+            from ..ui import RunScreen
+            self.app.push_screen(RunScreen("malware"))
+            return
         if e.button.id and e.button.id.startswith("x-"):
             try:
                 p = self.export(e.button.id[2:])
@@ -405,7 +437,9 @@ SecurityScreen TabbedContent {{height:1fr}}
 SecurityScreen TabPane {{padding:0 1}}
 SecurityScreen DataTable {{height:1fr;background:{PANEL}}}
 SecurityScreen .secdetail {{height:12;background:{PANEL};border:round {LINE};padding:0 1;overflow-y:auto}}
-SecurityScreen #filters {{height:3}}
+SecurityScreen #malware-panel {{padding:1 2}}
+SecurityScreen #last-malware {{margin-top:1;color:{TEAL_HI}}}
+SecurityScreen #filters {{height:3;overflow-x:auto}}
 SecurityScreen #filters Select {{width:1fr;min-width:14}}
 SecurityScreen #filters Input {{width:1fr;min-width:14}}
 SecurityScreen .sectools {{height:3}}

@@ -1,7 +1,7 @@
 """Read-only local server checks.
 
 Sources: files under /etc, /proc, /run, /var and GET requests to the local
-Docker socket. No network access, no subprocesses, nothing is changed.
+Docker socket. The optional malware profile invokes local diagnostic tools.
 Every check returns category, target, title, status, evidence, remediation.
 Status is one of fail, error, warn, skip, pass.
 """
@@ -19,11 +19,12 @@ STATUS_ORDER = ["fail", "error", "warn", "skip", "pass"]
 STATUS_LABELS = {"fail": "Problems", "error": "Check errors", "warn": "Notices", "skip": "Not checked", "pass": "Passed"}
 
 PROFILES = [
-    ("full", "Full check", "Everything at once"),
+    ("full", "Full check", "All built-in checks"),
     ("system", "System & updates", "Disk, memory, updates, hardening, backups, logs"),
     ("access", "Accounts & SSH", "Admins, passwords, SSH rules, 2FA, keys"),
     ("network", "Network & firewall", "Open ports, firewall, brute force, certificates"),
     ("docker", "Docker services", "Containers, health, restarts, exposed ports"),
+    ("malware", "Malware & rootkits", "Optional local engines · up to 10 min each"),
 ]
 PROFILE_STEPS = {
     "full": ["system", "updates", "accounts", "ssh", "network", "hardening", "certificates", "backups", "logging", "docker"],
@@ -31,8 +32,10 @@ PROFILE_STEPS = {
     "access": ["accounts", "ssh"],
     "network": ["network", "certificates"],
     "docker": ["docker"],
+    "malware": ["rkhunter", "chkrootkit", "clamav"],
 }
 STEP_LABELS = {
+    "rkhunter": "Rootkit Hunter", "chkrootkit": "chkrootkit", "clamav": "ClamAV · temporary files",
     "system": "System health", "updates": "Updates", "accounts": "Accounts", "ssh": "SSH",
     "network": "Network & firewall", "logging": "Logging", "docker": "Docker services",
     "hardening": "System hardening", "certificates": "Certificates", "backups": "Backups",
@@ -350,6 +353,10 @@ def hardening(root):
     for rel, want, title, fix in (
             ("proc/sys/kernel/randomize_va_space", "2", "Memory address randomisation (ASLR)", "sysctl kernel.randomize_va_space=2"),
             ("proc/sys/net/ipv4/tcp_syncookies", "1", "SYN flood protection", "sysctl net.ipv4.tcp_syncookies=1"),
+            ("proc/sys/fs/protected_hardlinks", "1", "Hard link protection", "sysctl fs.protected_hardlinks=1"),
+            ("proc/sys/kernel/dmesg_restrict", "1", "Restrict kernel log access", "sysctl kernel.dmesg_restrict=1"),
+            ("proc/sys/kernel/yama/ptrace_scope", None, "Process tracing restrictions", "sysctl kernel.yama.ptrace_scope=1"),
+            ("proc/sys/kernel/unprivileged_bpf_disabled", None, "Restrict unprivileged BPF", "sysctl kernel.unprivileged_bpf_disabled=2"),
             ("proc/sys/fs/protected_symlinks", "1", "Symlink protection", "sysctl fs.protected_symlinks=1"),
             ("proc/sys/kernel/kptr_restrict", None, "Kernel pointer hiding", "sysctl kernel.kptr_restrict=1"),
             ("proc/sys/net/ipv4/conf/all/accept_redirects", "0", "Ignore ICMP redirects", "sysctl net.ipv4.conf.all.accept_redirects=0")):
@@ -358,7 +365,7 @@ def hardening(root):
             continue
         ok = v != "0" if want is None else v == want
         out.append(C("hardening", rel.split("/", 2)[2], title, "pass" if ok else "warn", f"{rel.split('/', 2)[2]} = {v}",
-                     "" if ok else f"Set {fix} in /etc/sysctl.d/99-hardening.conf."))
+                     "" if ok else f"Review workload compatibility before applying {fix}."))
     auditd = any((root / p).exists() for p in ("run/auditd.pid", "var/run/auditd.pid"))
     out.append(C("hardening", "auditd", "Security audit log (auditd)", "pass" if auditd else "warn",
                  "auditd PID file present" if auditd else "No auditd PID file observed",
@@ -524,6 +531,12 @@ STEPS = {"system": system, "updates": updates, "accounts": accounts, "ssh": ssh,
 
 def run_step(step, root=Path("/")):
     try:
+        if step in PROFILE_STEPS["malware"]:
+            if root != Path("/"):
+                return [C("malware", step, STEP_LABELS[step], "skip", "Live host only")]
+            import asyncio
+            from .defense import scan
+            return [asyncio.run(scan(step))]
         return STEPS[step](root)
     except Exception as exc:  # one broken source must not stop the run
         return [C(step, STEP_LABELS[step], "Check failed", "error", f"{type(exc).__name__}: {exc}")]
@@ -543,6 +556,8 @@ def verdict(s):
         return "warn", f"{s['warn']} notice{'s' * (s['warn'] != 1)}"
     if s.get("error"):
         return "warn", f"{s['error']} check error{'s' * (s['error'] != 1)}"
+    if s.get("skip"):
+        return "muted", f"{s['skip']} not checked"
     if not s.get("pass"):
         return "muted", "No results"
     return "ok", "All good"

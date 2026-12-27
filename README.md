@@ -8,19 +8,21 @@ FAHIMOS OS shows how a Linux server is doing right now, finds common security pr
 
 ## Install
 
-On any Linux server (x86_64 or arm64):
+On Linux x86_64 or ARM64, paste one line in Bash or Zsh. The installer checks the downloaded binary, installs the `fahimos` command and opens the dashboard on an interactive terminal.
 
 ```sh
-curl -fsSL https://github.com/ahmedfhm/fahimos/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/ahmedfhm/fahimos/releases/latest/download/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Then start it:
+Reopen with `fahimos`. The current shell picks up the shortcut when the dashboard exits. The installer also updates shell startup files when needed. Set `FAHIMOS_NO_START=1` for unattended installs and `FAHIMOS_NO_PATH=1` to manage startup files yourself. [Review the installer](install.sh).
 
-```sh
-fahimos
-```
+## Explore the terminal
 
-The installer downloads the single-file binary from the latest release, verifies its SHA-256 checksum and puts it in `~/.local/bin` (or `/usr/local/bin` when run as root). It also adds that folder to your shell's PATH (`~/.profile`, `~/.bashrc`, `~/.zshrc`, fish), so the `fahimos` command works straight away — in an interactive terminal it opens a fresh shell for you. Set `FAHIMOS_NO_PATH=1` or `FAHIMOS_NO_SHELL=1` to skip either step. No Python, no dependencies. Prefer to look first? Download [`install.sh`](install.sh), read it, then run `sh install.sh`.
+Use the top navigation with the mouse or press **X** for Security Center, **L** for checklists, **M** for the operator manual and **S** to run the selected profile. The animated progress view follows the actual check stages. Launch with `FAHIMOS_REDUCED_MOTION=1 fahimos` for a still view.
+
+![Malware controls](docs/img/malware.png)
+
+**X Center → Malware** shows engine availability and the latest completed scan. The optional engines come from your operating system. See [local malware checks](docs/security.md#local-malware-checks) for permissions and coverage.
 
 <details>
 <summary>Other ways to install</summary>
@@ -70,12 +72,12 @@ pipx install git+https://github.com/ahmedfhm/fahimos
 | `Esc` | Anywhere | Back / cancel a running check |
 | `q` | Anywhere | Quit |
 
-Some checks need root (empty passwords, every user's SSH keys). For those run `sudo fahimos`.
+Privileged host checks require an administrator using a trusted, root-owned installation.
 
 Without a terminal UI:
 
 ```sh
-fahimos check full          # or: system, access, network, docker
+fahimos check full          # or: system, access, network, docker, malware
 fahimos check full --json   # machine-readable
 ```
 
