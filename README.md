@@ -64,7 +64,7 @@ pipx install git+https://github.com/ahmedfhm/fahimos
 
 | Key | Where | What |
 |---|---|---|
-| F1–F6 | Main sections | Dashboard, X Center, Checklists, Manuals, Controls, run selected audit |
+| F1–F6 | Main sections | Dashboard, Start audit, Checklists, X Center, Manuals, Controls |
 | `s` | Dashboard | Start audit |
 | `x` | Dashboard | Security Center (findings, audits, agents, reports) |
 | `l` | Dashboard | Checklists (`Space` ticks an item, `Tab` switches panel) |
