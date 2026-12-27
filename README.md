@@ -64,6 +64,7 @@ pipx install git+https://github.com/ahmedfhm/fahimos
 
 | Key | Where | What |
 |---|---|---|
+| F1–F6 | Main sections | Dashboard, X Center, Checklists, Manuals, Controls, run selected audit |
 | `s` | Dashboard | Start check |
 | `x` | Dashboard | Security Center (findings, audits, agents, reports) |
 | `l` | Dashboard | Checklists (`Space` ticks an item, `Tab` switches panel) |
@@ -84,6 +85,12 @@ fahimos check full --json   # machine-readable
 ## Is it safe to run on production?
 
 The built-in server check reads local configuration, socket bindings and Docker state. It keeps results on the machine. Optional integrations add dated evidence for weekly host audits, restore tests, upload scanning and the certificates actually served by your proxy. The Security Center runs tools against its configured scope. See the [security model and setup examples](docs/security.md).
+
+## Compliance manual
+
+Open **Manuals → Compliance manual** or **X Center → Compliance** to review the rules offline. Use the arrows to change chapters and ES / EN to switch languages. The manual covers the live indicators, audit thresholds, evidence sources, skipped checks and all twelve review controls.
+
+[English manual](fahimos/content/compliance.en.md) · [Manual en español](fahimos/content/compliance.es.md)
 
 ## Documentation
 

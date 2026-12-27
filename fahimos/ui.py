@@ -14,11 +14,11 @@ from pathlib import Path
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import Button, Footer, Label, ListItem, ListView, ProgressBar, RadioButton, RadioSet, Sparkline, Static
 
-from .catalog import CONTROLS, GUIDE, REFS, title
+from .catalog import CONTENT, CONTROLS, GUIDE, REFS, title
 from .checklists import LISTS, BY_ID, Ticks
 from .checks import PROFILE_STEPS, PROFILES, STATUS_LABELS, STATUS_ORDER, STEP_LABELS, profile_label, run_step, summary, verdict
 from .engine import collect
@@ -26,16 +26,13 @@ from .metrics import Metrics, cpu_word, disk_word, human_rate, human_size, load_
 from .runs import Runs, duration, export
 
 
-BG, PANEL, SOFT, LINE = "#050d10", "#09181b", "#10282a", "#235055"
-TEXT, MUTED = "#f1fbfa", "#8fa9a6"
-TEAL, TEAL_HI, TEAL_LO = "#41db9c", "#6cffba", "#154c41"
-NAVY, GOLD, GREEN, RED = "#103137", "#fbbf24", "#86efac", "#f87171"
+from .palette import BG, BLUE, LINE, MUTED, NAVY, ORANGE, RED, SKY, TEXT, DEEP, PANEL, SOFT
 
 REPORTS = "~/fahimos-reports"
 STEP_TIMEOUT = 60
-COLOR = {"fail": RED, "error": GOLD, "warn": GOLD, "skip": MUTED, "pass": GREEN}
+COLOR = {"fail": RED, "error": ORANGE, "warn": ORANGE, "skip": MUTED, "pass": SKY}
 ICON = {"fail": "✗", "error": "!", "warn": "▲", "skip": "–", "pass": "✓"}
-LEVEL = {"bad": RED, "warn": GOLD, "ok": GREEN, "muted": MUTED}
+LEVEL = {"bad": RED, "warn": ORANGE, "ok": SKY, "muted": MUTED}
 SINGULAR = {"fail": "problem", "error": "check error", "warn": "notice", "skip": "not checked", "pass": "passed"}
 NB = " "
 
@@ -69,7 +66,7 @@ def pill(s):
 
 def meter(done, total, width=10):
     full = round(width * done / total) if total else 0
-    return Text.assemble(("▰" * full, TEAL_HI), ("▱" * (width - full), LINE))
+    return Text.assemble(("▰" * full, SKY), ("▱" * (width - full), LINE))
 
 
 def panel(widget, title, subtitle=""):
@@ -90,13 +87,13 @@ class TopBar(Static):
         self.set_interval(15, self.refresh)
 
     def render(self):
-        left = Text.assemble((NB + "FAHIM", f"bold {TEAL_HI}"), ("OS", f"bold {GOLD}"), (NB * 3 + "│" + NB * 2, "#5a7fb0"), (sp(self.section), "#dbe7f5"))
+        left = Text.assemble((NB + "FAHIM", f"bold {SKY}"), ("OS", f"bold {ORANGE}"), (NB * 3 + "│" + NB * 2, "#5a7fb0"), (sp(self.section), "#dbe7f5"))
         right = Text(sp(f"{socket.gethostname()}  ·  {dt.datetime.now():%a %d %b  %H:%M} "), style="#dbe7f5")
         pad = max(1, self.size.width - left.cell_len - right.cell_len)
         return Text.assemble(left, NB * pad, right)
 
 
-class Navigation(Horizontal):
+class Navigation(Grid):
     """Persistent main sections with keyboard and mouse controls."""
     def __init__(self, active):
         super().__init__(classes="navigation")
@@ -108,21 +105,14 @@ class Navigation(Horizontal):
             yield Button(label, id="nav-" + key, classes="selected" if key == self.active_section else "")
         yield Button("▶ Audit", id="nav-start")
 
+    def on_resize(self, event):
+        self.set_class(event.size.width < 74, "compact")
+
     def on_button_pressed(self, event):
         event.stop()
-        key = event.button.id[4:]
-        if key == self.active_section:
+        if self.screen is not self.app.screen:
             return
-        if key == "start":
-            if isinstance(self.screen, HomeScreen):
-                self.screen.action_start()
-            else:
-                self.app.push_screen(RunScreen("full"))
-            return
-        while not isinstance(self.app.screen, HomeScreen):
-            self.app.pop_screen()
-        if key != "home":
-            getattr(self.app.screen, "action_" + key)()
+        self.app.action_section(event.button.id[4:])
 
 
 class MatrixStream(Static):
@@ -144,7 +134,7 @@ class MatrixStream(Static):
                 distance = (head - row) % 11
                 glyph = "0123456789ABCDEF"[(column * 13 + row * 7 + self.frame // 3) % 16]
                 output.append(glyph if distance < 6 else " ",
-                              style=("#c2ffe5", TEAL_HI, "#28ab76", "#187354", "#115238", "#10382b")[min(distance, 5)])
+                              style=(ORANGE, SKY, BLUE, "#3169af", "#234d83", DEEP)[min(distance, 5)])
         self.update(output)
 
 
@@ -231,7 +221,7 @@ class HomeScreen(Screen):
         self.query_one("#g-net").border_subtitle = f"↓ {human_rate(rx)}  ↑ {human_rate(tx)}"
         self.query_one("#t-net", Static).update(Text.assemble(
             (net_word(rx + tx)[1] + "\n", f"bold {LEVEL[net_word(rx + tx)[0]]}"),
-            ("↓" + NB + "in" + NB, f"bold {TEAL_HI}"), (sp(human_rate(rx)) + NB * 3, TEXT), ("↑" + NB + "out" + NB, f"bold {GOLD}"), (sp(human_rate(tx)), TEXT),
+            ("↓" + NB + "in" + NB, f"bold {SKY}"), (sp(human_rate(rx)) + NB * 3, TEXT), ("↑" + NB + "out" + NB, f"bold {ORANGE}"), (sp(human_rate(tx)), TEXT),
             ("\n" + net_word(rx + tx)[2], MUTED)))
         self.query_one("#g-disk").border_subtitle = f"{disk:.0f}% used"
         bar_w = max(8, (self.query_one("#diskbar").size.width or 20))
@@ -246,9 +236,9 @@ class HomeScreen(Screen):
     def update_logo(self, n):
         t = Text()
         for a, b in zip(LOGO_FAHIM, LOGO_OS):
-            t.append(sp(a), style=f"bold {TEAL_HI}")
+            t.append(sp(a), style=f"bold {SKY}")
             t.append(NB * 2)
-            t.append(sp(b), style=f"bold {GOLD}")
+            t.append(sp(b), style=f"bold {ORANGE}")
             t.append("\n")
         t.append(sp("Server health · checks · compliance") + "\n", style=MUTED)
         t.append(sp(f"{socket.gethostname()} · up {uptime_text(n.get('uptime', 0))}"), style=TEXT)
@@ -335,17 +325,16 @@ class HomeScreen(Screen):
         self.app.push_screen(RunScreen(self.profile()))
 
     def action_checklists(self):
-        self.app.push_screen(ChecklistsScreen())
+        self.app.action_section("checklists")
 
     def action_security(self):
-        from .security.tui import SecurityScreen
-        self.app.push_screen(SecurityScreen(self.app.security, self.app.ws.path))
+        self.app.action_section("security")
 
     def action_controls(self):
-        self.app.push_screen(ControlsScreen())
+        self.app.action_section("controls")
 
     def action_manual(self):
-        self.app.push_screen(ManualScreen())
+        self.app.action_section("manual")
 
 
 class RunScreen(Screen):
@@ -393,9 +382,9 @@ class RunScreen(Screen):
         for i, step in enumerate(self.steps + ["save", "report"]):
             label = STEP_LABELS.get(step, {"save": "Save results & update controls", "report": "Write report"}.get(step))
             if i < active:
-                t.append(NB * 2 + "✓" + NB, style=f"bold {GREEN}"); t.append(sp(label) + "\n")
+                t.append(NB * 2 + "✓" + NB, style=f"bold {SKY}"); t.append(sp(label) + "\n")
             elif i == active:
-                t.append(NB * 2 + "●" + NB, style=f"bold {TEAL_HI}"); t.append(sp(label + "  (running)") + "\n", style="bold")
+                t.append(NB * 2 + "●" + NB, style=f"bold {SKY}"); t.append(sp(label + "  (running)") + "\n", style="bold")
             else:
                 t.append(NB * 2 + "○" + NB, style=MUTED); t.append(sp(label) + "\n", style=MUTED)
         if self.size.height < 30 and len(self.steps) > 5:
@@ -486,7 +475,7 @@ class ResultsScreen(Screen):
         self.run = runs.get(self.rid)
         self.checks = runs.checks(self.rid)
         s = summary(self.checks)
-        head = Text.assemble((sp(profile_label(self.run["profile"])), f"bold {TEAL_HI}"),
+        head = Text.assemble((sp(profile_label(self.run["profile"])), f"bold {SKY}"),
                              sp(f"  ·  {when(self.run['started'])}  ·  {self.run['host']}"))
         if duration(self.run):
             head.append(sp(f"  ·  took {duration(self.run)}"))
@@ -523,7 +512,7 @@ class ResultsScreen(Screen):
         t.append(sp(f"  {c['category']} · {c['target']}") + "\n\n", style=MUTED)
         t.append(c["evidence"] + "\n")
         if c["remediation"] and c["status"] != "pass":
-            t.append("\nNext step: ", style=f"bold {TEAL_HI}")
+            t.append("\nNext step: ", style=f"bold {SKY}")
             t.append(c["remediation"] + "\n")
         self.query_one("#detail", Static).update(t)
 
@@ -612,16 +601,16 @@ class ChecklistsScreen(Screen):
         width = max((len(i.get("section", "")) for i in self.items), default=0)
         last = None
         for it in self.items:
-            box = Text("[✓] " if it["done"] else "[ ] ", style=f"bold {GREEN}" if it["done"] else MUTED)
+            box = Text("[✓] " if it["done"] else "[ ] ", style=f"bold {SKY}" if it["done"] else MUTED)
             tag = Text()
             if it["source"] == "check":
-                tag = Text(NB * 2 + "verified by server check", style=TEAL)
+                tag = Text(NB * 2 + "verified by server check", style=BLUE)
             elif it["auto"] in ("fail", "warn", "error"):
                 tag = Text(NB * 2 + "server check: " + STATUS_LABELS[it["auto"]].lower(), style=COLOR[it["auto"]])
             sec = Text()
             if width:
                 label = it.get("section", "") if it.get("section") != last else ""
-                sec = Text(sp(f"{label:<{width}} "), style=f"bold {GOLD}")
+                sec = Text(sp(f"{label:<{width}} "), style=f"bold {ORANGE}")
                 last = it.get("section")
             rows.append(ListItem(Label(Text.assemble(sec, box, (it["title"], TEXT if not it["done"] else MUTED), tag))))
         await lv.extend(rows)
@@ -636,14 +625,14 @@ class ChecklistsScreen(Screen):
         lst = BY_ID[self.current]
         t = Text()
         if it.get("section"):
-            t.append(it["section"] + " · ", style=f"bold {GOLD}")
-        t.append(it["title"] + "\n", style=f"bold {TEAL_HI}")
-        t.append("Why it matters  ", style=f"bold {GOLD}"); t.append(it["why"] + "\n")
-        t.append("How to do it    ", style=f"bold {GOLD}"); t.append(it["how"] + "\n")
-        t.append("Reference       ", style=f"bold {GOLD}"); t.append(it["ref"] + "\n", style=MUTED)
+            t.append(it["section"] + " · ", style=f"bold {ORANGE}")
+        t.append(it["title"] + "\n", style=f"bold {SKY}")
+        t.append("Why it matters  ", style=f"bold {ORANGE}"); t.append(it["why"] + "\n")
+        t.append("How to do it    ", style=f"bold {ORANGE}"); t.append(it["how"] + "\n")
+        t.append("Reference       ", style=f"bold {ORANGE}"); t.append(it["ref"] + "\n", style=MUTED)
         if it.get("check"):
             status = it["auto"]
-            t.append("Server check    ", style=f"bold {GOLD}")
+            t.append("Server check    ", style=f"bold {ORANGE}")
             t.append((f"“{it['check']}”: " + (STATUS_LABELS[status].lower() if status else "not run yet")) + "\n",
                      style=COLOR.get(status, MUTED))
         t.append(f"\n{lst['title']} · for: {lst['for']} · {lst['ref']}", style=MUTED)
@@ -726,25 +715,78 @@ class ControlsScreen(Screen):
             self.query_one("#detail", Static).update(Text("\n".join(REFS[CONTROLS[self.records[i]["control"]][-1]])))
 
 
+class ComplianceManual(Screen):
+    BINDINGS = [Binding("escape", "app.pop_screen", "Back"),
+                Binding("left", "chapter(-1)", "Previous"), Binding("right", "chapter(1)", "Next"),
+                Binding("q", "app.quit", "Quit")]
+
+    def __init__(self, language):
+        super().__init__()
+        self.language = "es" if language == "es" else "en"
+        self.index = 0
+
+    def compose(self):
+        yield TopBar("Compliance manual")
+        yield Navigation("guide")
+        with Horizontal(id="guide-tools"):
+            yield Button("‹", id="previous")
+            yield Static(id="chapter-title")
+            yield Button("›", id="next")
+            yield Button("ES / EN", id="language")
+        with VerticalScroll(id="guide-body", classes="panel", can_focus=True):
+            yield Static(id="guide-text")
+        yield Footer()
+
+    def on_mount(self):
+        self.load_guide()
+        self.query_one("#guide-body").focus()
+
+    def load_guide(self):
+        raw = (CONTENT / f"compliance.{self.language}.md").read_text(encoding="utf-8")
+        self.chapters = [part.split("\n", 1) for part in raw.split("\n## ")[1:]]
+        self.action_chapter(0)
+
+    def action_chapter(self, change):
+        self.index = min(len(self.chapters) - 1, max(0, self.index + change))
+        title, body = self.chapters[self.index]
+        self.query_one("#chapter-title", Static).update(Text(
+            f"{self.index + 1}/{len(self.chapters)}   {title}", style=f"bold {ORANGE}"))
+        self.query_one("#previous").disabled = self.index == 0
+        self.query_one("#next").disabled = self.index == len(self.chapters) - 1
+        text = Text()
+        for i, part in enumerate(body.strip().split("**")):
+            text.append(part, style=f"bold {SKY}" if i % 2 else TEXT)
+        self.query_one("#guide-text", Static).update(text)
+        self.query_one("#guide-body").scroll_home(animate=False)
+
+    def on_button_pressed(self, event):
+        if event.button.id == "language":
+            self.language = "en" if self.language == "es" else "es"
+            self.load_guide()
+        elif event.button.id in ("previous", "next"):
+            self.action_chapter(1 if event.button.id == "next" else -1)
+
+
 class ManualScreen(Screen):
     BINDINGS = [Binding("escape,b", "app.pop_screen", "Back"), Binding("q", "app.quit", "Quit")]
 
     def compose(self) -> ComposeResult:
         yield TopBar("Manual")
         yield Navigation("manual")
+        yield Button("Compliance manual  ·  ES / EN", id="open-guide", classes="guide-link")
         with VerticalScroll(classes="panel", id="manual") as p:
             panel(p, " Operator manual ", " ↑ ↓  Scroll ")
             yield Static("01   /   GETTING STARTED", classes="chapter")
             t = Text()
-            t.append("The dashboard\n", style=f"bold {TEAL_HI}")
+            t.append("The dashboard\n", style=f"bold {SKY}")
             t.append("The graphs update every second: processor, memory, internet traffic (current download ↓ and "
                      "upload ↑ of this server, not a speed test) and disk. Each one has a plain sentence telling you "
                      "whether it is fine.\n\n")
-            t.append("Start check\n", style=f"bold {TEAL_HI}")
+            t.append("Start check\n", style=f"bold {SKY}")
             t.append("Reads local system files, /proc and the Docker socket (read-only), saves every result on this "
                      "machine, updates the compliance controls it can observe and writes a Markdown + JSON report to "
                      "~/fahimos-reports.\n\n")
-            t.append("Result groups\n", style=f"bold {TEAL_HI}")
+            t.append("Result groups\n", style=f"bold {SKY}")
             for k, meaning in (("fail", "something is wrong and should be fixed"),
                                ("error", "the source could not be read"),
                                ("warn", "worth a look, not necessarily wrong"),
@@ -763,12 +805,12 @@ class ManualScreen(Screen):
                          "Esc cancels an active scan. Set FAHIMOS_REDUCED_MOTION=1 for a still progress view.\n")
             yield Static("04   /   CHECKLISTS & REFERENCES", classes="chapter")
             t = Text()
-            t.append("\nChecklists\n", style=f"bold {TEAL_HI}")
+            t.append("\nChecklists\n", style=f"bold {SKY}")
             t.append("Linux basics, backups, GDPR, NIS2, ISO 27001, incident response and access. Tick items with Space. "
                      "Items the server check can verify are ticked automatically when the check passes.\n\n")
-            t.append("Review guidance\n", style=f"bold {TEAL_HI}")
+            t.append("Review guidance\n", style=f"bold {SKY}")
             t.append(GUIDE.get(self.app.lang, GUIDE["en"]) + "\n\n")
-            t.append("References\n", style=f"bold {TEAL_HI}")
+            t.append("References\n", style=f"bold {SKY}")
             for kind, name, url in REFS.values():
                 t.append(f" {name}", style="bold"); t.append(f" · {kind}\n {url}\n", style=MUTED)
             t.append("\nGuidance only: not legal advice and not a certification.", style=MUTED)
@@ -777,26 +819,65 @@ class ManualScreen(Screen):
 
 
 class Desk(App):
+    BINDINGS = [Binding(f"f{i}", f"section('{section}')", section.title(), show=False)
+                for i, section in enumerate(("home", "security", "checklists", "manual", "controls", "start"), 1)]
+
+    def action_section(self, key):
+        current = self.screen
+        if not current.query(Navigation) or not current.is_mounted:
+            return
+        home = next((screen for screen in self.screen_stack if isinstance(screen, HomeScreen)), None)
+        if home is None:
+            return
+        if key == "start":
+            home.action_start()
+            return
+        if key == "home":
+            if isinstance(current, ComplianceManual):
+                self.pop_screen()
+            if self.screen is not home:
+                self.pop_screen()
+            return
+        if current.query_one(Navigation).active_section == key:
+            return
+        from .security.tui import SecurityScreen
+        factories = {"security": lambda: SecurityScreen(self.security, self.ws.path),
+                     "checklists": ChecklistsScreen, "manual": ManualScreen, "controls": ControlsScreen}
+        if isinstance(current, ComplianceManual):
+            self.pop_screen()
+            current = self.screen
+            if current.query_one(Navigation).active_section == key:
+                return
+        target = factories[key]()
+        if current is home:
+            self.push_screen(target)
+        else:
+            self.switch_screen(target)
+
+    def on_button_pressed(self, event):
+        if event.button.has_class("guide-link"):
+            self.push_screen(ComplianceManual(self.lang))
+
     TITLE = "FAHIMOS OS"
     CSS = f"""
     Screen {{background:{BG};color:{TEXT}}}
     .topbar {{dock:top;height:1;background:{NAVY};color:#dbe7f5}}
     Footer {{background:{PANEL}}}
-    Footer .footer-key--key {{color:{GOLD};background:{PANEL}}}
+    Footer .footer-key--key {{color:{ORANGE};background:{PANEL}}}
     Footer .footer-key--description {{color:{TEXT};background:{PANEL}}}
-    .panel {{background:{PANEL};border:round {LINE};border-title-color:{TEAL_HI};border-title-style:bold;
-             border-subtitle-color:{GOLD};padding:0 1;margin:0 0 0 0}}
-    .panel:focus-within {{border:round {TEAL}}}
+    .panel {{background:{PANEL};border:round {LINE};border-title-color:{SKY};border-title-style:bold;
+             border-subtitle-color:{ORANGE};padding:0 1;margin:0 0 0 0}}
+    .panel:focus-within {{border:round {BLUE}}}
     .muted {{color:{MUTED}}}
     .tiny {{margin-top:1}}
     ListView {{background:{PANEL}}}
-    ListView > ListItem.-highlight {{background:{TEAL_LO}}}
-    ListView:focus > ListItem.-highlight {{background:{TEAL};color:{BG}}}
+    ListView > ListItem.-highlight {{background:{DEEP}}}
+    ListView:focus > ListItem.-highlight {{background:{BLUE};color:{BG}}}
     Sparkline {{height:4;margin-top:1}}
-    Sparkline > .sparkline--max-color {{color:{TEAL_HI}}}
-    Sparkline > .sparkline--min-color {{color:{TEAL_LO}}}
+    Sparkline > .sparkline--max-color {{color:{SKY}}}
+    Sparkline > .sparkline--min-color {{color:{DEEP}}}
     Sparkline.half {{height:2;margin-top:0}}
-    Sparkline.tx > .sparkline--max-color {{color:{GOLD}}}
+    Sparkline.tx > .sparkline--max-color {{color:{ORANGE}}}
     Sparkline.tx > .sparkline--min-color {{color:#6b5418}}
     #homescroll {{height:1fr}}
     #toprow {{height:7}}
@@ -813,38 +894,52 @@ class Desk(App):
     #listcard {{width:1fr}}
     RadioSet {{background:{PANEL};border:none;width:100%}}
     RadioButton {{background:{PANEL}}}
-    #start {{width:100%;margin-top:1;height:3;background:{TEAL};color:{BG};border:none;text-style:bold}}
-    #start:focus, #start:hover {{background:{TEAL_HI};text-style:bold}}
+    #start {{width:100%;margin-top:1;height:3;background:{BLUE};color:{BG};border:none;text-style:bold}}
+    #start:focus, #start:hover {{background:{SKY};text-style:bold}}
     #history, #lists {{height:1fr}}
-    .navigation {{height:3;background:{BG};overflow-x:auto}}
-    .navigation Button {{min-width:8;width:1fr;border:none;background:{PANEL};color:{MUTED};height:3}}
-    .navigation Button.selected {{color:{TEAL_HI};border-bottom:heavy {TEAL};text-style:bold}}
-    .navigation Button:hover, .navigation Button:focus {{background:{TEAL_LO};color:white}}
-    #nav-start {{background:{TEAL_HI};color:{BG};text-style:bold}}
+    .navigation {{height:3;grid-size:6 1;grid-rows:3;background:{BG}}}
+    .navigation.compact {{height:6;grid-size:3 2;grid-rows:3 3}}
+    .guide-link {{height:3;width:100%;border:none;background:{SOFT};color:{ORANGE};text-style:bold}}
+    .guide-link:hover, .guide-link:focus {{background:{DEEP};color:{TEXT}}}
+    #guide-tools {{height:3}}
+    #guide-tools Button {{height:3;min-width:5;width:6;background:{SOFT};border:none;color:{SKY}}}
+    #guide-tools Button:hover, #guide-tools Button:focus {{background:{DEEP}}}
+    #guide-tools #language {{width:10}}
+    #chapter-title {{width:1fr;height:3;content-align:center middle}}
+    #guide-body {{height:1fr;padding:1 2}}
+    RadioButton.-on > .toggle--button {{color:{ORANGE}}}
+    #guide-text {{height:auto}}
+    Button.-primary {{background:{NAVY};color:{TEXT};border:none}}
+    Button.-primary:hover, Button.-primary:focus {{background:{DEEP}}}
+    .navigation Button {{min-width:1;width:100%;padding:0;border:none;background:{PANEL};color:{TEXT};height:3}}
+    .navigation Button.selected {{background:{NAVY};color:{ORANGE};text-style:bold}}
+    .navigation Button:hover, .navigation Button:focus {{background:{DEEP};color:white}}
+    #nav-start {{background:{ORANGE};color:{BG};text-style:bold}}
+    #nav-start:hover, #nav-start:focus {{background:#ffc78a;color:{BG}}}
     #rain {{height:4;background:{BG};margin-bottom:1}}
     #runcard {{height:1fr;margin:0 1}}
     #runcard #steps {{height:auto}}
     #manual {{height:1fr;padding:1 3}}
     #manual Static {{height:auto}}
-    #manual .chapter {{color:{TEAL_HI};text-style:bold;background:{SOFT};padding:1 2;margin-bottom:1}}
-    Tabs Tab.-active {{color:{TEAL_HI};text-style:bold}}
+    #manual .chapter {{color:{SKY};text-style:bold;background:{SOFT};padding:1 2;margin-bottom:1}}
+    Tabs Tab.-active {{color:{SKY};text-style:bold}}
 
     #bar {{margin:1 0;width:100%}}
     #bar Bar {{width:1fr}}
-    #bar Bar > .bar--bar {{color:{TEAL_HI};background:{SOFT}}}
-    #bar Bar > .bar--complete {{color:{GREEN};background:{SOFT}}}
+    #bar Bar > .bar--bar {{color:{SKY};background:{SOFT}}}
+    #bar Bar > .bar--complete {{color:{SKY};background:{SOFT}}}
     #runhead {{padding:1 2 0 2;height:auto}}
     #stats {{height:1;padding:0 1;margin:1 0}}
     .stat {{min-width:6;margin-right:1;background:{SOFT};border:none;height:1}}
     .stat.chosen {{text-style:bold reverse}}
-    .s-fail {{color:{RED}}} .s-error {{color:{GOLD}}} .s-warn {{color:{GOLD}}} .s-skip {{color:{MUTED}}} .s-pass {{color:{GREEN}}}
+    .s-fail {{color:{RED}}} .s-error {{color:{ORANGE}}} .s-warn {{color:{ORANGE}}} .s-skip {{color:{MUTED}}} .s-pass {{color:{SKY}}}
     #body {{height:1fr}}
     #checkspanel {{width:1fr}}
     #checks {{height:1fr}}
     #detailbox {{width:45%;height:100%}}
     #actions {{height:3;padding:0 1}}
     #actions Button {{margin-right:1;background:{SOFT};border:none;height:3}}
-    #actions Button.primary {{background:{TEAL};color:{BG};text-style:bold}}
+    #actions Button.primary {{background:{BLUE};color:{BG};text-style:bold}}
     #report {{padding:0 2;height:auto}}
     #clbody {{height:1fr}}
     #clists {{width:38}}
@@ -853,7 +948,7 @@ class Desk(App):
     #cdetail {{height:11}}
     #ctrlpanel {{height:1fr}}
     #ctrldetail {{height:10}}
-    #manual {{margin:1 2}}
+    #manual {{margin:0 1}}
     """ + __import__("fahimos.security.tui", fromlist=["CSS"]).CSS
 
     def __init__(self, ws, lang="en"):
