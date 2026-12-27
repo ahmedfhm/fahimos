@@ -2,6 +2,7 @@
 import datetime as dt
 import ipaddress
 import json
+import os
 import re
 import socket
 import struct
@@ -22,8 +23,18 @@ def dated_result(stamp, ok, max_days):
     return status, f"Reported {'success' if ok else 'failure'} at {stamp.isoformat()} ({age} days ago)"
 
 
+def evidence_dir(root):
+    system = root / "var/lib/fahimos/evidence"
+    if root == Path("/") and not system.exists():
+        workspace = Path(os.environ.get("FAHIMOS_HOME") or Path.home() / ".local/share/fahimos")
+        local = workspace / "evidence"
+        if local.is_dir():
+            return local
+    return system
+
+
 def job_result(root, name, max_days):
-    path = root / "var/lib/fahimos/evidence" / (name + ".json")
+    path = evidence_dir(root) / (name + ".json")
     try:
         with path.open("rb") as f:
             data = f.read(4097)
@@ -41,6 +52,8 @@ def job_result(root, name, max_days):
 
 def lynis_result(root):
     path = root / "var/log/lynis-report.dat"
+    if not path.exists():
+        path = evidence_dir(root) / "lynis-report.dat"
     try:
         with path.open("rb") as f:
             raw = f.read(4_000_001)
@@ -126,7 +139,7 @@ def tls_observation(host):
 
 
 def served_certificates(root):
-    for path in sorted((root / "var/lib/fahimos/evidence/tls").glob("*.json")):
+    for path in sorted((evidence_dir(root) / "tls").glob("*.json")):
         try:
             with path.open("rb") as f:
                 raw = f.read(4097)

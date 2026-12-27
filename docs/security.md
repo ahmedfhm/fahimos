@@ -57,3 +57,5 @@ Schedule this explicit command daily or more frequently. It connects to port 443
 The Security Center requires an explicit pass for the same built-in rule and target before verifying a fix. Skipped checks, missing containers and retired rules remain available for human review. A new built-in observation can raise or lower the finding's severity unless an operator explicitly set it. New sightings retain the severity recorded at the time. For older databases, existing sightings inherit the severity available at migration; previously completed audit summaries are preserved.
 
 New built-in Markdown and JSON reports are written with owner-only permissions. Existing exports can contain identifying host details. Use synthetic examples in public issues or pull requests.
+
+For a user-managed installation without a system evidence directory, create `~/.local/share/fahimos/evidence/` (or `$FAHIMOS_HOME/evidence/`). The same result filenames and `tls/` layout apply. A weekly audit may also place `lynis-report.dat` there when the system report is absent. Results from a user-managed installation describe that user’s observations.
