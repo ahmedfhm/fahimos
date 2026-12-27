@@ -5,8 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 ARCH=$(uname -m); [ "$ARCH" = aarch64 ] && ARCH=arm64
 OUT="$PWD/dist/release"; mkdir -p "$OUT"
-docker run --rm -v "$PWD:/src:ro" -v "$OUT:/out" python:3.12-slim-bullseye sh -euc "
-  apt-get update -qq >/dev/null && apt-get install -y -qq binutils >/dev/null
+docker run --rm -v "$PWD:/src:ro" -v "$OUT:/out" python:3.12-bullseye sh -euc "
   cp -r /src /build && cd /build && rm -rf build dist .venv
   pip install -q . pyinstaller packaging
   sh packaging/build-linux.sh >/dev/null
