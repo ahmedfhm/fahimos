@@ -165,12 +165,15 @@ class SecurityScreen(Screen):
             self.action_refresh()
 
     def action_refresh(self):
+        from ..defense import scheduled_results
+        lines = ["Daily system scans"]
+        lines.extend(f"{c['title']}  /  {c['status'].upper()}  ·  {c['evidence']}" for c in scheduled_results())
         latest = next((r for r in self.app.runs.list(100) if r["profile"] == "malware" and r["status"] == "completed"), None)
         if latest:
-            lines = [f"Last audit  ·  {latest['finished']}"]
+            lines.append(f"\nLast manual audit  ·  {latest['finished']}")
             lines.extend(f"{c['title']}  /  {c['status'].upper()}  ·  {c['evidence']}"
                          for c in self.app.runs.checks(latest["id"]))
-            self.query_one("#last-malware", Static).update(Text("\n".join(lines)))
+        self.query_one("#last-malware", Static).update(Text("\n".join(lines)))
         s = self.store
         allf = s.find(limit=5000)
         for sel, values in (("#f-tool", sorted({r["tool"] for r in s.rows("SELECT DISTINCT tool FROM sightings")})),

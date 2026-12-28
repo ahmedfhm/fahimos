@@ -380,6 +380,8 @@ def hardening(root):
         (root / d / n).is_file() for d in ("usr/bin", "usr/sbin", "usr/local/bin", "usr/local/sbin"))]
     out.append(C("hardening", "tools", "Optional rootkit tools", "skip",
                  "Inventory only: " + (", ".join(scanners) if scanners else "none found in standard paths")))
+    from .defense import scheduled_results
+    out.extend(scheduled_results(root))
     return out
 
 

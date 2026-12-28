@@ -73,3 +73,15 @@ Select X Center → Malware → Run malware audit, or run `fahimos check malware
 On Debian or Ubuntu an administrator can install the optional engines with `apt install rkhunter chkrootkit clamav`. Review the distribution defaults, signature freshness and scheduled jobs. Use a trusted root-owned installation for the two privileged host checks. FAHIMOS runs the installed tools with the current user's permissions. It never requests a password, removes files, accepts a baseline or updates scanner databases. Engines can write their own logs and temporary data. The audit stores summary outcomes. Inspect detailed warnings locally with the relevant engine.
 
 An unavailable engine is skipped. A scan of temporary files covers a different scope from the upload workflow test. Esc cancels an active dashboard scan. Each run has its own entry in History with a Markdown and JSON report.
+
+### Optional daily monitoring
+
+On Debian or Ubuntu with systemd, review a trusted, administrator-controlled checkout and run from its root
+
+```sh
+sudo sh packaging/install-malware.sh
+```
+
+This installs the distribution engines and FreshClam, copies a standalone collector to /usr/local/lib/fahimos-malware and starts a scan now and daily at 02:45 UTC. Check distribution jobs for overlap. Initial signature downloads can take time. After signatures are ready, repeat with `sudo systemctl start fahimos-malware.service`. Check scheduling with `systemctl list-timers fahimos-malware.timer`. Rerun the installer to update the collector. Disable future scans with `sudo systemctl disable --now fahimos-malware.timer`.
+
+Full, System and X Center read only the latest per-engine status and UTC time in /var/lib/fahimos-malware. These summaries are readable by local users. Missing results are skipped, invalid records are errors and results age out after 36 hours. A stale detection remains a failure. Review the engine locally for details. Coverage is periodic and ClamAV covers temporary files only.

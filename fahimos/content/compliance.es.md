@@ -90,6 +90,8 @@ Los ficheros de evidencia admiten hasta 4096 bytes y requieren ok booleano y che
 
 Cada motor tiene 600 segundos. Ausencia del motor o privilegios insuficientes para los controles de rootkits dejan la comprobación pendiente. El informe conserva resúmenes. El inventario de herramientas del perfil completo se marca como informativo y se omite del veredicto de malware.
 
+Full, System y X Center leen el último resultado diario de cada motor. Sin registro se indica SKIP. Un registro inválido produce ERROR. A las 36 horas, PASS y SKIP pasan a WARN. Las detecciones siguen en FAIL. En Debian o Ubuntu con systemd, un administrador puede ejecutar `sudo sh packaging/install-malware.sh` desde una copia verificada del proyecto. Programa un análisis inicial y otro diario a las 02:45 UTC.
+
 ## Hallazgos y revisión
 
 **Security Center.** Los hallazgos integrados clasifican FAIL como alto, WARN como medio y ERROR como bajo. PASS y SKIP no generan hallazgos nuevos. Los motores externos aportan severidades propias. Comprueba la herramienta, versión, activo y cobertura de cada ejecución antes de comparar informes.
