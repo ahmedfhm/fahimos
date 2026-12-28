@@ -5,6 +5,7 @@ Checklists, controls and manual hang off the home screen.
 
 """
 import asyncio
+import json
 import datetime as dt
 import socket
 import os
@@ -15,7 +16,7 @@ from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
-from textual.screen import Screen
+from .i18n import LocalScreen as Screen, tr
 from textual.widgets import Button, Footer, Label, ListItem, ListView, ProgressBar, RadioButton, RadioSet, Sparkline, Static
 
 from .catalog import CONTENT, CONTROLS, GUIDE, REFS, title
@@ -55,12 +56,18 @@ def when(iso):
     except (TypeError, ValueError):
         return "—"
     today = dt.datetime.now(t.tzinfo).date()
-    day = "Today" if t.date() == today else "Yesterday" if t.date() == today - dt.timedelta(days=1) else t.strftime("%d %b %Y")
+    day = tr("Today") if t.date() == today else tr("Yesterday") if t.date() == today - dt.timedelta(days=1) else t.strftime("%d %b %Y")
     return f"{day} {t:%H:%M}"
 
 
+def verdict_label(s):
+    label = verdict(s)[1]
+    count, _, rest = label.partition(" ")
+    return count + " " + tr(rest) if count.isdigit() else tr(label)
+
+
 def pill(s):
-    level, label = verdict(s)
+    level, label = verdict(s)[0], verdict_label(s)
     return Text(f" {label} ", style=f"bold {BG} on {LEVEL[level]}")
 
 
@@ -70,27 +77,53 @@ def meter(done, total, width=10):
 
 
 def panel(widget, title, subtitle=""):
-    widget.border_title = title
+    widget.border_title = tr(title)
     if subtitle:
-        widget.border_subtitle = subtitle
+        widget.border_subtitle = tr(subtitle)
     return widget
 
 
-class TopBar(Static):
-    """Session and host header."""
+class LanguageSwitch(Static, can_focus=True):
+    BINDINGS = [Binding("enter,space", "toggle", "EN / DE", show=False)]
 
+    def render(self):
+        return Text.assemble(*[(f" {lang.upper()} ", f"bold {BG} on {ORANGE}" if
+                                (self.app.lang == "de") == (lang == "de") else SKY)
+                               for lang in ("en", "de")])
+
+    def on_click(self, event):
+        event.stop()
+        self.app.call_later(self.app.action_language, "en" if event.x < 4 else "de")
+
+    def action_toggle(self):
+        self.app.call_later(self.app.action_language)
+
+
+class TopBar(Horizontal):
     def __init__(self, section):
         super().__init__(classes="topbar")
         self.section = section
 
-    def on_mount(self):
-        self.set_interval(15, self.refresh)
+    def compose(self):
+        yield Static(id="host-title")
+        yield LanguageSwitch(id="locale")
 
-    def render(self):
-        left = Text.assemble((NB + "FAHIM", f"bold {SKY}"), ("OS", f"bold {ORANGE}"), (NB * 3 + "│" + NB * 2, "#5a7fb0"), (sp(self.section), "#dbe7f5"))
-        right = Text(sp(f"{socket.gethostname()}  ·  {dt.datetime.now():%a %d %b  %H:%M} "), style="#dbe7f5")
-        pad = max(1, self.size.width - left.cell_len - right.cell_len)
-        return Text.assemble(left, NB * pad, right)
+    def on_mount(self):
+        self.update_header()
+        self.set_interval(15, self.update_header)
+
+    def on_resize(self):
+        self.update_header()
+
+    def update_header(self):
+        left = Text.assemble((NB + "FAHIM", f"bold {SKY}"), ("OS", f"bold {ORANGE}"),
+                             (NB * 2 + "│" + NB * 2, MUTED), (sp(tr(self.section)), TEXT))
+        right = sp(f"{socket.gethostname()}  ·  {dt.datetime.now():%d.%m. %H:%M} ")
+        pad = self.size.width - 8 - left.cell_len - len(right)
+        if pad > 0:
+            left.append(NB * pad + right)
+        if self.query("#host-title"):
+            self.query_one("#host-title", Static).update(left)
 
 
 SECTIONS = (
@@ -107,10 +140,10 @@ class Navigation(Grid):
 
     def compose(self):
         for key, label in SECTIONS:
-            yield Button(label, id="nav-" + key, classes="selected" if key == self.active_section else "")
+            yield Button(tr(label), id="nav-" + key, classes="selected" if key == self.active_section else "")
 
     def on_resize(self, event):
-        self.set_class(event.size.width < 74, "compact")
+        self.set_class(event.size.width < (84 if self.app.lang == "de" else 74), "compact")
 
     def on_button_pressed(self, event):
         event.stop()
@@ -143,6 +176,7 @@ class MatrixStream(Static):
 
 
 class HomeScreen(Screen):
+    selected_profile = 0
     BINDINGS = [Binding("s", "start", "Start audit", show=False), Binding("x", "security", "Security Center"), Binding("l", "checklists", "Checklists"),
                 Binding("c", "controls", "Controls"), Binding("m", "manual", "Manual"), Binding("q", "app.quit", "Quit")]
 
@@ -177,13 +211,13 @@ class HomeScreen(Screen):
                     panel(p, "[6] Audit profile", "S to start")
                     with RadioSet(id="profiles"):
                         for i, (_pid, label, _hint) in enumerate(PROFILES):
-                            yield RadioButton(label, value=i == 0)
-                    yield Static(PROFILES[0][2], id="hint", classes="muted")
-                    yield Static("Local diagnostics · no automatic fixes", classes="muted tiny")
+                            yield RadioButton(tr(label), value=i == self.selected_profile)
+                    yield Static(tr(PROFILES[self.selected_profile][2]), id="hint", classes="muted")
+                    yield Static(tr("Local diagnostics · no automatic fixes"), classes="muted tiny")
                 with Vertical(classes="panel", id="historycard") as p:
                     panel(p, "[7] History")
                     yield ListView(id="history")
-                    yield Static("No check yet.\nPress Start audit to record the state of this server.", id="empty", classes="muted")
+                    yield Static(tr("No check yet.\nPress Start audit to record the state of this server."), id="empty", classes="muted")
                 with Vertical(classes="panel", id="listcard") as p:
                     panel(p, "[8] Checklists", "Enter opens")
                     yield ListView(id="lists")
@@ -201,6 +235,8 @@ class HomeScreen(Screen):
 
     # ----------------------------------------------------------- live
     def refresh_metrics(self):
+        if not self.query("#s-cpu"):
+            return
         m = self.app.metrics
         n = m.now
         width = max(10, self.query_one("#s-cpu").size.width or 40)
@@ -212,27 +248,27 @@ class HomeScreen(Screen):
         self.query_one("#s-io", Sparkline).data = [a + b for a, b in zip(cut(m.rd), cut(m.wr))]
 
         def words(level, word, sentence, extra=""):
-            return Text.assemble((word, f"bold {LEVEL[level]}"), (NB + "·" + NB + extra if extra else "", TEXT), ("\n" + sentence, MUTED))
+            return Text.assemble((tr(word), f"bold {LEVEL[level]}"), (NB + "·" + NB + extra if extra else "", TEXT), ("\n" + tr(sentence), MUTED))
 
         cpu, mem, disk = n.get("cpu", 0.0), n.get("mem", 0.0), n.get("disk", 0.0)
         rx, tx = n.get("rx", 0.0), n.get("tx", 0.0)
         cpus, load = n.get("cpus", 1), n.get("load", 0.0)
         self.query_one("#g-cpu").border_subtitle = f"{cpu:.0f}%"
-        self.query_one("#t-cpu", Static).update(words(*cpu_word(cpu), extra=sp(f"load {load:.1f} · {cpus} cores")))
+        self.query_one("#t-cpu", Static).update(words(*cpu_word(cpu), extra=sp(tr("load {:.1f} · {} cores").format(load, cpus))))
         self.query_one("#g-mem").border_subtitle = f"{mem:.0f}%"
         self.query_one("#t-mem", Static).update(words(*mem_word(mem), extra=sp(f"{human_size(n.get('mem_used', 0))} / {human_size(n.get('mem_total', 0))}")))
         self.query_one("#g-net").border_subtitle = f"↓ {human_rate(rx)}  ↑ {human_rate(tx)}"
         self.query_one("#t-net", Static).update(Text.assemble(
-            (net_word(rx + tx)[1] + "\n", f"bold {LEVEL[net_word(rx + tx)[0]]}"),
-            ("↓" + NB + "in" + NB, f"bold {SKY}"), (sp(human_rate(rx)) + NB * 3, TEXT), ("↑" + NB + "out" + NB, f"bold {ORANGE}"), (sp(human_rate(tx)), TEXT),
-            ("\n" + net_word(rx + tx)[2], MUTED)))
-        self.query_one("#g-disk").border_subtitle = f"{disk:.0f}% used"
+            (tr(net_word(rx + tx)[1]) + "\n", f"bold {LEVEL[net_word(rx + tx)[0]]}"),
+            ("↓" + NB + tr("in") + NB, f"bold {SKY}"), (sp(human_rate(rx)) + NB * 3, TEXT), ("↑" + NB + tr("out") + NB, f"bold {ORANGE}"), (sp(human_rate(tx)), TEXT),
+            ("\n" + tr(net_word(rx + tx)[2]), MUTED)))
+        self.query_one("#g-disk").border_subtitle = tr("{:.0f}% used").format(disk)
         bar_w = max(8, (self.query_one("#diskbar").size.width or 20))
         full = round(bar_w * disk / 100)
         lvl = disk_word(disk)
         self.query_one("#diskbar", Static).update(Text.assemble(("█" * full, LEVEL[lvl[0]]), ("░" * (bar_w - full), LINE)))
-        self.query_one("#t-disk", Static).update(words(lvl[0], lvl[1], sp(f"read {human_rate(n.get('rd', 0))} · write {human_rate(n.get('wr', 0))}"),
-                                                       extra=sp(f"{human_size(n.get('disk_free', 0))} free")))
+        self.query_one("#t-disk", Static).update(words(lvl[0], lvl[1], sp(f"{tr('read')} {human_rate(n.get('rd', 0))} · {tr('write')} {human_rate(n.get('wr', 0))}"),
+                                                       extra=sp(f"{human_size(n.get('disk_free', 0))} {tr('free')}")))
         self.update_logo(n)
         self.update_status(n)
 
@@ -243,8 +279,8 @@ class HomeScreen(Screen):
             t.append(NB * 2)
             t.append(sp(b), style=f"bold {ORANGE}")
             t.append("\n")
-        t.append(sp("Server health · checks · compliance") + "\n", style=MUTED)
-        t.append(sp(f"{socket.gethostname()} · up {uptime_text(n.get('uptime', 0))}"), style=TEXT)
+        t.append(sp(tr("Server health · checks · compliance")) + "\n", style=MUTED)
+        t.append(sp(f"{socket.gethostname()} · {tr('up')} {uptime_text(n.get('uptime', 0))}"), style=TEXT)
         self.query_one("#logo", Static).update(t)
 
     def update_status(self, n):
@@ -253,22 +289,22 @@ class HomeScreen(Screen):
         last = next((r for r in self.app.runs.list(5) if r["status"] == "completed"), None)
         run_level = verdict(last["summary"])[0] if last else "muted"
         worst = "bad" if "bad" in levels or run_level == "bad" else "warn" if "warn" in levels or run_level == "warn" else "ok"
-        headline = {"ok": "Vitals stable", "warn": "Worth a look", "bad": "Needs attention"}[worst]
+        headline = {"ok": tr("Vitals stable"), "warn": tr("Worth a look"), "bad": tr("Needs attention")}[worst]
         t = Text()
         t.append(f" {headline} ", style=f"bold {BG} on {LEVEL[worst]}")
         t.append("\n\n")
-        parts = [("Processor", cpu_word(n.get("cpu", 0))), ("memory", mem_word(n.get("mem", 0))),
-                 ("disk", disk_word(n.get("disk", 0))), ("tasks", load_word(n.get("load", 0), n.get("cpus", 1)))]
+        parts = [(tr("Processor"), cpu_word(n.get("cpu", 0))), (tr("memory"), mem_word(n.get("mem", 0))),
+                 (tr("disk"), disk_word(n.get("disk", 0))), (tr("tasks"), load_word(n.get("load", 0), n.get("cpus", 1)))]
         for i, (name, (lvl, word, _s)) in enumerate(parts):
             t.append(sp(name + " "), style=TEXT)
-            t.append(sp(word.lower()), style=f"bold {LEVEL[lvl]}")
+            t.append(sp(tr(word) if self.app.lang == "de" else word.lower()), style=f"bold {LEVEL[lvl]}")
             t.append(sp(" · ") if i < len(parts) - 1 else "\n", style=MUTED)
         if last:
-            t.append(sp(f"Last check {when(last['started'])}: "), style=MUTED)
-            t.append(sp(verdict(last["summary"])[1]), style=f"bold {LEVEL[run_level]}")
-            t.append(sp(" — open it in History") if run_level in ("bad", "warn") else "", style=MUTED)
+            t.append(sp(f"{tr('Last check')} {when(last['started'])}: "), style=MUTED)
+            t.append(sp(verdict_label(last["summary"])), style=f"bold {LEVEL[run_level]}")
+            t.append(sp(tr(" — open it in History")) if run_level in ("bad", "warn") else "", style=MUTED)
         else:
-            t.append("No check yet — press Start audit (s) to look for problems.", style=MUTED)
+            t.append(tr("No check yet — press Start audit (s) to look for problems."), style=MUTED)
         self.query_one("#status", Static).update(t)
 
     # ---------------------------------------------------------- lists
@@ -278,11 +314,11 @@ class HomeScreen(Screen):
         await lv.clear()
         items = []
         for r in runs:
-            line = Text.assemble((sp(when(r["started"])) + NB * 2, "bold"), (sp(profile_label(r["profile"])) + NB * 2, MUTED))
+            line = Text.assemble((sp(when(r["started"])) + NB * 2, "bold"), (sp(tr(profile_label(r["profile"]))) + NB * 2, MUTED))
             if r["status"] == "completed":
                 line.append_text(pill(r["summary"]))
             else:
-                line.append(" Interrupted ", style=f"{BG} on {MUTED}")
+                line.append(tr(" Interrupted "), style=f"{BG} on {MUTED}")
             items.append(ListItem(Label(line), id="run-" + r["id"]))
         await lv.extend(items)
         self.query_one("#empty").display = not runs
@@ -297,7 +333,7 @@ class HomeScreen(Screen):
         for l in LISTS:
             done, total = ticks.progress(l["id"])
             width = max(10, (lv.size.width or (self.app.size.width - 34) // 2 - 5) - 8)
-            name = l["title"]
+            name = tr(l["title"])
             if len(name) > width:
                 name = name[:width - 1] + "…"
             label = Text.assemble((sp(name.ljust(width)), TEXT), (sp(f" {done}/{total}"), MUTED))
@@ -311,7 +347,7 @@ class HomeScreen(Screen):
         return PROFILES[max(idx, 0)][0]
 
     def on_radio_set_changed(self, event):
-        self.query_one("#hint", Static).update(PROFILES[event.index][2])
+        self.query_one("#hint", Static).update(tr(PROFILES[event.index][2]))
 
     def on_list_view_selected(self, event):
         iid = event.item.id if event.item else ""
@@ -346,16 +382,16 @@ class RunScreen(Screen):
         self.results = []
 
     def compose(self) -> ComposeResult:
-        yield TopBar("Running · " + profile_label(self.profile))
+        yield TopBar(tr("Running · ") + tr(profile_label(self.profile)))
         with VerticalScroll(classes="panel", id="runcard") as p:
-            panel(p, "[1] " + profile_label(self.profile))
-            yield Static("Preparing check …", id="phase")
+            panel(p, "[1] " + tr(profile_label(self.profile)))
+            yield Static(tr("Preparing check …"), id="phase")
             yield ProgressBar(total=len(self.steps) + 2, show_eta=False, id="bar")
             yield MatrixStream(id="rain")
             yield Static(id="counts", classes="muted")
             yield Static(id="steps")
-            yield Static("Running for 0 s · Esc cancels", id="elapsed", classes="muted")
-            yield Static("Local diagnostic tools · no automatic fixes", classes="muted tiny")
+            yield Static(tr("Running for 0 s · Esc cancels"), id="elapsed", classes="muted")
+            yield Static(tr("Local diagnostic tools · no automatic fixes"), id="run-hint", classes="muted tiny")
         yield Footer()
 
     def on_mount(self):
@@ -367,23 +403,40 @@ class RunScreen(Screen):
 
     def tick(self):
         secs = int(asyncio.get_running_loop().time() - self.started)
-        self.query_one("#elapsed", Static).update(f"Running for {secs} s · Esc cancels")
+        self.query_one("#elapsed", Static).update(tr("Running for {} s · Esc cancels").format(secs))
 
     def action_cancel(self):
         self.job.cancel()
         if self.rid:
             self.app.runs.cancel(self.rid)
-        self.app.notify("Check cancelled.", severity="warning")
+        self.app.notify(tr("Check cancelled."), severity="warning")
         self.app.pop_screen()
 
+    def localize_progress(self):
+        bar = self.query_one(TopBar)
+        bar.section = tr("Running · ") + tr(profile_label(self.profile))
+        bar.update_header()
+        bar.query_one(LanguageSwitch).refresh()
+        self.query_one("#runcard").border_title = "[1] " + tr(profile_label(self.profile))
+        self.query_one("#run-hint", Static).update(tr("Local diagnostic tools · no automatic fixes"))
+        self.tick()
+        self.render_steps(self.active_step)
+        self.refresh_bindings()
+
     def render_steps(self, active):
+        self.active_step = active
+        if active >= 0:
+            stages = [STEP_LABELS[step] for step in self.steps] + ["Saving results", "Writing report"]
+            phase = tr("Step {} of {} · {}").format(active + 1, len(stages), tr(stages[active]))
+            self.query_one("#phase", Static).update(Text(phase, style="bold"))
         t = Text()
         for i, step in enumerate(self.steps + ["save", "report"]):
-            label = STEP_LABELS.get(step, {"save": "Save results & update controls", "report": "Write report"}.get(step))
+            label = STEP_LABELS.get(step, {"save": tr("Save results & update controls"), "report": tr("Write report")}.get(step))
+            label = tr(label)
             if i < active:
                 t.append(NB * 2 + "✓" + NB, style=f"bold {SKY}"); t.append(sp(label) + "\n")
             elif i == active:
-                t.append(NB * 2 + "●" + NB, style=f"bold {SKY}"); t.append(sp(label + "  (running)") + "\n", style="bold")
+                t.append(NB * 2 + "●" + NB, style=f"bold {SKY}"); t.append(sp(label + tr("  (running)")) + "\n", style="bold")
             else:
                 t.append(NB * 2 + "○" + NB, style=MUTED); t.append(sp(label) + "\n", style=MUTED)
         if self.size.height < 30 and len(self.steps) > 5:
@@ -392,19 +445,18 @@ class RunScreen(Screen):
             t = Text("\n").join(lines[first:first + 5])
         self.query_one("#steps", Static).update(t)
         s = summary(self.results)
-        counts = Text(sp(f"{len(self.results)} results so far"))
+        counts = Text(sp(tr("{} results so far").format(len(self.results))))
         for k in STATUS_ORDER[:3]:
             if s[k]:
-                counts.append(sp(f"  ·  {s[k]} {SINGULAR[k]}{'s' * (s[k] != 1 and k != 'skip')}"), style=COLOR[k])
+                name = SINGULAR[k] + ("s" if s[k] != 1 else "")
+                counts.append(sp(f"  ·  {s[k]} {tr(name)}"), style=COLOR[k])
         self.query_one("#counts", Static).update(counts)
 
     async def execute(self):
         app = self.app
         rid = self.rid = app.runs.start(self.profile)
-        total = len(self.steps) + 2
         bar = self.query_one("#bar", ProgressBar)
         for i, step in enumerate(self.steps):
-            self.query_one("#phase", Static).update(Text(f"Step {i + 1} of {total}: {STEP_LABELS[step]}", style="bold"))
             self.render_steps(i)
             try:
                 if self.profile == "malware":
@@ -419,22 +471,20 @@ class RunScreen(Screen):
             self.results += found
             bar.advance(1)
             await asyncio.sleep(0.2)
-        self.query_one("#phase", Static).update(Text(f"Step {total - 1} of {total}: Saving results", style="bold"))
         self.render_steps(len(self.steps))
         app.update_controls()
         bar.advance(1)
         self.render_steps(len(self.steps) + 1)
-        self.query_one("#phase", Static).update(Text(f"Step {total} of {total}: Writing report", style="bold"))
         app.runs.finish(rid)
         app.record_security(self.results)
         try:
             path = export(app.runs.get(rid), app.runs.checks(rid), REPORTS)
             app.runs.set_report(rid, path)
         except OSError as exc:
-            app.notify(f"Report not written: {exc}", severity="error")
+            app.notify(tr("Report not written") + " · " + str(exc), severity="error")
         bar.advance(1)
         await asyncio.sleep(0.3)
-        app.notify(f"Check finished: {verdict(summary(self.results))[1]}.", title="FAHIMOS OS")
+        app.notify(tr("Check finished") + " · " + verdict_label(summary(self.results)), title="FAHIMOS OS")
         app.switch_screen(ResultsScreen(rid))
 
 
@@ -452,9 +502,9 @@ class ResultsScreen(Screen):
         yield TopBar("Results")
         yield Static(id="runhead")
         with Horizontal(id="stats"):
-            yield Button("All", id="f-all", classes="stat")
+            yield Button(tr("All"), id="f-all", classes="stat")
             for k in STATUS_ORDER:
-                yield Button(STATUS_LABELS[k], id="f-" + k, classes="stat s-" + k)
+                yield Button(tr(STATUS_LABELS[k]), id="f-" + k, classes="stat s-" + k)
         with Horizontal(id="body"):
             with Vertical(classes="panel", id="checkspanel") as p:
                 panel(p, "[1] Findings")
@@ -463,9 +513,9 @@ class ResultsScreen(Screen):
                 panel(p, "[2] Details")
                 yield Static(id="detail")
         with Horizontal(id="actions"):
-            yield Button("Export report", id="export")
-            yield Button("New check", id="again", classes="primary")
-            yield Button("Back", id="back")
+            yield Button(tr("Export report"), id="export")
+            yield Button(tr("New check"), id="again", classes="primary")
+            yield Button(tr("Back"), id="back")
         yield Static(id="report", classes="muted")
         yield Footer()
 
@@ -474,18 +524,18 @@ class ResultsScreen(Screen):
         self.run = runs.get(self.rid)
         self.checks = runs.checks(self.rid)
         s = summary(self.checks)
-        head = Text.assemble((sp(profile_label(self.run["profile"])), f"bold {SKY}"),
+        head = Text.assemble((sp(tr(profile_label(self.run["profile"]))), f"bold {SKY}"),
                              sp(f"  ·  {when(self.run['started'])}  ·  {self.run['host']}"))
         if duration(self.run):
-            head.append(sp(f"  ·  took {duration(self.run)}"))
+            head.append(sp(f"  ·  {tr('took')} {duration(self.run)}"))
         head.append(NB * 3)
-        head.append_text(pill(s) if self.run["status"] == "completed" else Text(" Interrupted · results may be incomplete ", style=f"on {MUTED}"))
+        head.append_text(pill(s) if self.run["status"] == "completed" else Text(tr(" Interrupted · results may be incomplete "), style=f"on {MUTED}"))
         self.query_one("#runhead", Static).update(head)
-        self.query_one("#f-all", Button).label = f"All {len(self.checks)}"
+        self.query_one("#f-all", Button).label = f"{tr('All')} {len(self.checks)}"
         for k in STATUS_ORDER:
-            self.query_one("#f-" + k, Button).label = f"{STATUS_LABELS[k]} {s[k]}"
+            self.query_one("#f-" + k, Button).label = f"{tr(STATUS_LABELS[k])} {s[k]}"
         if self.run.get("report"):
-            self.query_one("#report", Static).update("Report: " + tilde(self.run["report"]))
+            self.query_one("#report", Static).update(tr("Report: ") + tilde(self.run["report"]))
         await self.fill()
         self.query_one("#checks", ListView).focus()
 
@@ -494,7 +544,7 @@ class ResultsScreen(Screen):
         await lv.clear()
         self.shown = [c for c in self.checks if self.filter == "all" or c["status"] == self.filter]
         await lv.extend(ListItem(Label(Text.assemble((f" {ICON[c['status']]} ", f"bold {COLOR[c['status']]}"),
-                                                     (c["title"], "bold"), (NB * 2 + c["target"], MUTED)))) for c in self.shown)
+                                                     (tr(c["title"]), "bold"), (NB * 2 + c["target"], MUTED)))) for c in self.shown)
         self.query_one("#checkspanel").border_subtitle = f"{len(self.shown)}"
         for b in self.query(".stat"):
             b.set_class(b.id == "f-" + self.filter, "chosen")
@@ -502,17 +552,17 @@ class ResultsScreen(Screen):
             lv.index = 0
             self.show(self.shown[0])
         else:
-            self.query_one("#detail", Static).update(Text("Nothing in this group.", style=MUTED))
+            self.query_one("#detail", Static).update(Text(tr("Nothing in this group."), style=MUTED))
 
     def show(self, c):
         t = Text()
-        t.append(c["title"] + "\n", style="bold")
-        t.append(f" {STATUS_LABELS[c['status']]} ", style=f"bold {BG} on {COLOR[c['status']]}")
-        t.append(sp(f"  {c['category']} · {c['target']}") + "\n\n", style=MUTED)
-        t.append(c["evidence"] + "\n")
-        if c["remediation"] and c["status"] != "pass":
-            t.append("\nNext step: ", style=f"bold {SKY}")
-            t.append(c["remediation"] + "\n")
+        t.append(tr(c["title"]) + "\n", style="bold")
+        t.append(f" {tr(STATUS_LABELS[c['status']])} ", style=f"bold {BG} on {COLOR[c['status']]}")
+        t.append(sp(f"  {tr(c['category'])} · {c['target']}") + "\n\n", style=MUTED)
+        t.append(tr(c["evidence"]) + "\n")
+        if tr(c["remediation"]) and c["status"] != "pass":
+            t.append(tr("\nNext step: "), style=f"bold {SKY}")
+            t.append(tr(c["remediation"]) + "\n")
         self.query_one("#detail", Static).update(t)
 
     def on_list_view_highlighted(self, event):
@@ -538,10 +588,10 @@ class ResultsScreen(Screen):
         try:
             path = export(self.run, self.checks, REPORTS)
         except OSError as exc:
-            return self.app.notify(f"Report not written: {exc}", severity="error")
+            return self.app.notify(tr("Report not written") + " · " + str(exc), severity="error")
         self.app.runs.set_report(self.rid, path)
-        self.query_one("#report", Static).update("Report: " + tilde(path) + "  (+ .json)")
-        self.app.notify("Report saved to " + tilde(path), title="Export")
+        self.query_one("#report", Static).update(tr("Report: ") + tilde(path) + "  (+ .json)")
+        self.app.notify(tr("Report saved to ") + tilde(path), title=tr("Export"))
 
     def action_again(self):
         self.app.switch_screen(RunScreen(self.run["profile"]))
@@ -587,7 +637,7 @@ class ChecklistsScreen(Screen):
         rows = []
         for l in LISTS:
             done, total = self.app.ticks.progress(l["id"])
-            rows.append(ListItem(Label(Text.assemble((sp(l["title"]) + "\n", "bold"), meter(done, total, 12), (sp(f" {done}/{total}"), MUTED))), id="cl-" + l["id"]))
+            rows.append(ListItem(Label(Text.assemble((sp(tr(l["title"])) + "\n", "bold"), meter(done, total, 12), (sp(f" {done}/{total}"), MUTED))), id="cl-" + l["id"]))
         await lv.extend(rows)
         lv.index = [l["id"] for l in LISTS].index(self.current)
 
@@ -597,25 +647,25 @@ class ChecklistsScreen(Screen):
         lv = self.query_one("#cl-items", ListView)
         await lv.clear()
         rows = []
-        width = max((len(i.get("section", "")) for i in self.items), default=0)
+        width = max((len(tr(i.get("section", ""))) for i in self.items), default=0)
         last = None
         for it in self.items:
             box = Text("[✓] " if it["done"] else "[ ] ", style=f"bold {SKY}" if it["done"] else MUTED)
             tag = Text()
             if it["source"] == "check":
-                tag = Text(NB * 2 + "verified by server check", style=BLUE)
+                tag = Text(NB * 2 + tr("verified by server check"), style=BLUE)
             elif it["auto"] in ("fail", "warn", "error"):
-                tag = Text(NB * 2 + "server check: " + STATUS_LABELS[it["auto"]].lower(), style=COLOR[it["auto"]])
+                tag = Text(NB * 2 + tr("server check: ") + tr(STATUS_LABELS[it["auto"]]).lower(), style=COLOR[it["auto"]])
             sec = Text()
             if width:
-                label = it.get("section", "") if it.get("section") != last else ""
+                label = tr(it.get("section", "")) if it.get("section") != last else ""
                 sec = Text(sp(f"{label:<{width}} "), style=f"bold {ORANGE}")
                 last = it.get("section")
-            rows.append(ListItem(Label(Text.assemble(sec, box, (it["title"], TEXT if not it["done"] else MUTED), tag))))
+            rows.append(ListItem(Label(Text.assemble(sec, box, (tr(it["title"]), TEXT if not it["done"] else MUTED), tag))))
         await lv.extend(rows)
         done = sum(i["done"] for i in self.items)
-        self.query_one("#citems").border_title = f"[2] {lst['title']}"
-        self.query_one("#citems").border_subtitle = f"{done}/{len(self.items)} · Space ticks"
+        self.query_one("#citems").border_title = f"[2] {tr(lst['title'])}"
+        self.query_one("#citems").border_subtitle = f"{done}/{len(self.items)} · {tr('Space ticks')}"
         if self.items:
             lv.index = keep if keep is not None else 0
             self.show(self.items[lv.index])
@@ -624,17 +674,17 @@ class ChecklistsScreen(Screen):
         lst = BY_ID[self.current]
         t = Text()
         if it.get("section"):
-            t.append(it["section"] + " · ", style=f"bold {ORANGE}")
-        t.append(it["title"] + "\n", style=f"bold {SKY}")
-        t.append("Why it matters  ", style=f"bold {ORANGE}"); t.append(it["why"] + "\n")
-        t.append("How to do it    ", style=f"bold {ORANGE}"); t.append(it["how"] + "\n")
-        t.append("Reference       ", style=f"bold {ORANGE}"); t.append(it["ref"] + "\n", style=MUTED)
+            t.append(tr(it["section"]) + " · ", style=f"bold {ORANGE}")
+        t.append(tr(it["title"]) + "\n", style=f"bold {SKY}")
+        t.append(tr("Why it matters  "), style=f"bold {ORANGE}"); t.append(tr(it["why"]) + "\n")
+        t.append(tr("How to do it    "), style=f"bold {ORANGE}"); t.append(tr(it["how"]) + "\n")
+        t.append(tr("Reference       "), style=f"bold {ORANGE}"); t.append(it["ref"] + "\n", style=MUTED)
         if it.get("check"):
             status = it["auto"]
-            t.append("Server check    ", style=f"bold {ORANGE}")
-            t.append((f"“{it['check']}”: " + (STATUS_LABELS[status].lower() if status else "not run yet")) + "\n",
+            t.append(tr("Server check    "), style=f"bold {ORANGE}")
+            t.append((f"“{tr(it['check'])}”: " + (tr(STATUS_LABELS[status]).lower() if status else tr("not run yet"))) + "\n",
                      style=COLOR.get(status, MUTED))
-        t.append(f"\n{lst['title']} · for: {lst['for']} · {lst['ref']}", style=MUTED)
+        t.append(f"\n{tr(lst['title'])} · {tr('for')}: {tr(lst['for'])} · {lst['ref']}", style=MUTED)
         self.query_one("#cl-detail", Static).update(t)
 
     async def on_list_view_highlighted(self, event):
@@ -692,13 +742,13 @@ class ControlsScreen(Screen):
         try:
             s = self.app.ws.snapshot()
         except ValueError:
-            self.query_one("#detail", Static).update("No review yet. Run a check first: Start audit fills the controls it can observe.")
+            self.query_one("#detail", Static).update(tr("No review yet. Run a check first: Start audit fills the controls it can observe."))
             return
         self.records = sorted(s["tasks"], key=lambda t: (not t["expired"], t["result"] != "fail", t["control"]))
         self.query_one("#ctrlpanel").border_subtitle = f"{s['audit']['scope']} · revision {s['revision']}"
         lv = self.query_one(ListView)
-        await lv.extend(ListItem(Label(Text.assemble((sp(f" {t['control']:<7}"), "bold"), title(CONTROLS[t["control"]], "en"),
-                                                     (sp(f"  · {t['result']}") + (sp(" · expired") if t["expired"] else ""), MUTED)))) for t in self.records)
+        await lv.extend(ListItem(Label(Text.assemble((sp(f" {t['control']:<7}"), "bold"), title(CONTROLS[t["control"]], self.app.lang),
+                                                     (sp(f"  · {tr(t['result'])}") + (sp(tr(" · expired")) if t["expired"] else ""), MUTED)))) for t in self.records)
         lv.index = 0
         lv.focus()
 
@@ -706,7 +756,7 @@ class ControlsScreen(Screen):
         i = event.list_view.index
         if i is not None and i < len(getattr(self, "records", [])):
             t = self.records[i]
-            self.query_one("#detail", Static).update(Text(f"{title(CONTROLS[t['control']], 'en')}\n{t['owner'] or 'No owner'} · {t['state']}\n\n{t['evidence'] or GUIDE['en']}"))
+            self.query_one("#detail", Static).update(Text(f"{title(CONTROLS[t['control']], self.app.lang)}\n{t['owner'] or tr('No owner')} · {tr(t['state'])}\n\n{t['evidence'] or GUIDE[self.app.lang]}"))
 
     def action_norm(self):
         i = self.query_one(ListView).index
@@ -721,7 +771,7 @@ class ComplianceManual(Screen):
 
     def __init__(self, language):
         super().__init__()
-        self.language = "es" if language == "es" else "en"
+        self.language = language if language in ("de", "es") else "en"
         self.index = 0
 
     def compose(self):
@@ -731,7 +781,8 @@ class ComplianceManual(Screen):
             yield Button("‹", id="previous")
             yield Static(id="chapter-title")
             yield Button("›", id="next")
-            yield Button("ES / EN", id="language")
+            if self.language == "es":
+                yield Button("ES / EN", id="language")
         with VerticalScroll(id="guide-body", classes="panel", can_focus=True):
             yield Static(id="guide-text")
         yield Footer()
@@ -772,54 +823,105 @@ class ManualScreen(Screen):
     def compose(self) -> ComposeResult:
         yield TopBar("Manual")
         yield Navigation("manual")
-        yield Button("Compliance manual  ·  ES / EN", id="open-guide", classes="guide-link")
+        yield Button(tr("Compliance manual"), id="open-guide", classes="guide-link")
         with VerticalScroll(classes="panel", id="manual") as p:
             panel(p, " Operator manual ", " ↑ ↓  Scroll ")
-            yield Static("01   /   GETTING STARTED", classes="chapter")
+            yield Static(tr("01   /   GETTING STARTED"), classes="chapter")
             t = Text()
-            t.append("The dashboard\n", style=f"bold {SKY}")
-            t.append("The graphs update every second: processor, memory, internet traffic (current download ↓ and "
+            t.append(tr("The dashboard\n"), style=f"bold {SKY}")
+            t.append(tr("The graphs update every second: processor, memory, internet traffic (current download ↓ and "
                      "upload ↑ of this server, not a speed test) and disk. Each one has a plain sentence telling you "
-                     "whether it is fine.\n\n")
-            t.append("Start audit\n", style=f"bold {SKY}")
-            t.append("Reads local system files, /proc and the Docker socket (read-only), saves every result on this "
+                     "whether it is fine.\n\n"))
+            t.append(tr("Start audit\n"), style=f"bold {SKY}")
+            t.append(tr("Reads local system files, /proc and the Docker socket (read-only), saves every result on this "
                      "machine, updates the compliance controls it can observe and writes a Markdown + JSON report to "
-                     "~/fahimos-reports.\n\n")
-            t.append("Result groups\n", style=f"bold {SKY}")
-            for k, meaning in (("fail", "something is wrong and should be fixed"),
-                               ("error", "the source could not be read"),
-                               ("warn", "worth a look, not necessarily wrong"),
-                               ("skip", "not available here or needs root (sudo fahimos)"),
-                               ("pass", "fine")):
-                t.append(f" {ICON[k]} {STATUS_LABELS[k]}", style=f"bold {COLOR[k]}"); t.append(f" — {meaning}\n")
+                     "~/fahimos-reports.\n\n"))
+            t.append(tr("Result groups\n"), style=f"bold {SKY}")
+            for k, meaning in (("fail", tr("something is wrong and should be fixed")),
+                               ("error", tr("the source could not be read")),
+                               ("warn", tr("worth a look, not necessarily wrong")),
+                               ("skip", tr("not available here or needs root (sudo fahimos)")),
+                               ("pass", tr("fine"))):
+                t.append(f" {ICON[k]} {tr(STATUS_LABELS[k])}", style=f"bold {COLOR[k]}"); t.append(f" — {meaning}\n")
             yield Static(t)
-            yield Static("02   /   SECURITY CENTER", classes="chapter")
-            yield Static("Open X Center to review Findings. Select a row to read the evidence. "
+            yield Static(tr("02   /   SECURITY CENTER"), classes="chapter")
+            yield Static(tr("Open X Center to review Findings. Select a row to read the evidence. "
                          "Filter by severity or tool. Press T to change status and V to verify a fix. "
-                         "Audit History compares runs and distinguishes missing coverage from a verified fix.\n")
-            yield Static("03   /   MALWARE & ROOTKITS", classes="chapter")
-            yield Static("Choose Malware in X Center or run fahimos check malware. Rootkit Hunter and chkrootkit "
+                         "Audit History compares runs and distinguishes missing coverage from a verified fix.\n"))
+            yield Static(tr("03   /   MALWARE & ROOTKITS"), classes="chapter")
+            yield Static(tr("Choose Malware in X Center or run fahimos check malware. Rootkit Hunter and chkrootkit "
                          "inspect the host with administrator privileges. ClamAV scans /tmp and /var/tmp. "
                          "Review warnings locally. Check engine permissions and signature updates after an error. "
-                         "Esc cancels an active scan. Set FAHIMOS_REDUCED_MOTION=1 for a still progress view.\n")
-            yield Static("04   /   CHECKLISTS & REFERENCES", classes="chapter")
+                         "Esc cancels an active scan. Set FAHIMOS_REDUCED_MOTION=1 for a still progress view.\n"))
+            yield Static(tr("04   /   CHECKLISTS & REFERENCES"), classes="chapter")
             t = Text()
-            t.append("\nChecklists\n", style=f"bold {SKY}")
-            t.append("Linux basics, backups, GDPR, NIS2, ISO 27001, incident response and access. Tick items with Space. "
-                     "Items the server check can verify are ticked automatically when the check passes.\n\n")
-            t.append("Review guidance\n", style=f"bold {SKY}")
+            t.append(tr("\nChecklists\n"), style=f"bold {SKY}")
+            t.append(tr("Linux basics, backups, GDPR, NIS2, ISO 27001, incident response and access. Tick items with Space. "
+                     "Items the server check can verify are ticked automatically when the check passes.\n\n"))
+            t.append(tr("Review guidance\n"), style=f"bold {SKY}")
             t.append(GUIDE.get(self.app.lang, GUIDE["en"]) + "\n\n")
-            t.append("References\n", style=f"bold {SKY}")
+            t.append(tr("References\n"), style=f"bold {SKY}")
             for kind, name, url in REFS.values():
                 t.append(f" {name}", style="bold"); t.append(f" · {kind}\n {url}\n", style=MUTED)
-            t.append("\nGuidance only: not legal advice and not a certification.", style=MUTED)
+            t.append(tr("\nGuidance only: not legal advice and not a certification."), style=MUTED)
             yield Static(t)
         yield Footer()
 
 
 class Desk(App):
     BINDINGS = [Binding(f"f{i}", f"section('{section}')", label, show=False)
-                for i, (section, label) in enumerate(SECTIONS, 1)]
+                for i, (section, label) in enumerate(SECTIONS, 1)] + [Binding("f7", "language", "EN / DE", show=False)]
+
+    async def action_language(self, language=None):
+        from .cli import home, prefs
+        from .runs import write_private
+        from .security.tui import SecurityScreen
+        from textual.widgets import TabbedContent
+        lang = language or ("en" if self.lang == "de" else "de")
+        if self.lang == lang or not self.screen.query(TopBar):
+            return
+        self.lang = lang
+        try:
+            home().mkdir(mode=0o700, parents=True, exist_ok=True)
+            write_private(home() / "prefs.json", json.dumps({**prefs(), "lang": lang}))
+        except OSError:
+            self.notify(tr("Language changed for this session only."), severity="warning")
+
+        for screen in list(self.screen_stack):
+            if not isinstance(screen, Screen):
+                continue
+            if isinstance(screen, RunScreen):
+                screen.localize_progress()
+                continue
+            if isinstance(screen, HomeScreen):
+                profile = screen.query_one(RadioSet).pressed_index
+                screen.selected_profile = max(0, profile)
+            elif isinstance(screen, SecurityScreen):
+                tab = screen.query_one(TabbedContent).active
+                filters = {w.id: w.value for w in screen.query("Input, Select")}
+            elif isinstance(screen, ComplianceManual):
+                screen.language = lang
+            elif isinstance(screen, ChecklistsScreen):
+                index = screen.query_one("#cl-items", ListView).index
+            await screen.recompose()
+            if isinstance(screen, HomeScreen):
+                await screen.on_screen_resume()
+                screen.query_one("#nav-start").focus()
+            elif isinstance(screen, SecurityScreen):
+                screen.on_mount()
+                for key, value in filters.items():
+                    screen.query_one("#" + key).value = value
+                screen.query_one(TabbedContent).active = tab
+                screen.fill_findings()
+            elif isinstance(screen, ComplianceManual):
+                screen.load_guide()
+            elif isinstance(screen, ChecklistsScreen):
+                await screen.load_lists()
+                await screen.load_items(keep=index)
+                screen.query_one("#cl-items").focus()
+            elif isinstance(screen, (ResultsScreen, ControlsScreen)):
+                await screen.on_mount()
+            screen.refresh_bindings()
 
     def action_section(self, key):
         current = self.screen
@@ -860,6 +962,9 @@ class Desk(App):
     TITLE = "FAHIMOS OS"
     CSS = f"""
     Screen {{background:{BG};color:{TEXT}}}
+    #host-title {{width:1fr;height:1}}
+    #locale {{width:8;height:1}}
+    #locale:hover, #locale:focus {{background:{DEEP};text-style:underline}}
     .topbar {{dock:top;height:1;background:{BG};color:#dbe7f5}}
     Footer {{background:{PANEL}}}
     Footer .footer-key--key {{color:{ORANGE};background:{PANEL}}}
@@ -970,7 +1075,7 @@ class Desk(App):
             self.security.ingest(aid, findings)
             self.security.finish_audit(aid)
         except Exception as exc:
-            self.notify(f"Security Center not updated: {exc}", severity="warning")
+            self.notify(tr("Security Center not updated") + " · " + str(exc), severity="warning")
 
     def on_mount(self):
         self.set_interval(1, self.metrics.sample)
@@ -985,4 +1090,4 @@ class Desk(App):
                 aid = self.ws.create(socket.gethostname()[:160] or "Local Linux", "company", "en")
             collect(self.ws, aid)
         except (ValueError, OSError) as exc:
-            self.notify(f"Controls not updated: {exc}", severity="warning")
+            self.notify(tr("Controls not updated") + " · " + str(exc), severity="warning")

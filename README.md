@@ -28,6 +28,10 @@ Reopen with `fahimos`. The current shell picks up the shortcut when the dashboar
 
 See the [operator guide](docs/README.md) for all six profiles, a worked example and troubleshooting.
 
+## Interface language
+
+Click **EN** or **DE** in the top-right corner or press **F7**. The terminal remembers your choice in the local preferences. Start directly in German with `fahimos --lang de` or switch back with `fahimos --lang en`. Audit identifiers, stored evidence and exported reports retain their original format.
+
 ## Explore the terminal
 
 Use the top navigation with the mouse or press **X** for Security Center, **L** for checklists, **M** for the operator manual and **S** to run the selected profile. The animated progress view follows the actual check stages. Launch with `FAHIMOS_REDUCED_MOTION=1 fahimos` for a still view.
@@ -112,7 +116,7 @@ The built-in server check reads local configuration, socket bindings and Docker 
 
 ## Compliance manual
 
-Open **Manuals → Compliance manual** or **X Center → Compliance** to review the rules offline. Use the arrows to change chapters and ES / EN to switch languages. The manual covers the live indicators, audit thresholds, evidence sources, skipped checks and all twelve review controls.
+Open **Manuals → Compliance manual** or **X Center → Compliance** to review the rules offline. Use the arrows to change chapters and F7 to switch between English and German. The manual covers the live indicators, audit thresholds, evidence sources, skipped checks and all twelve review controls.
 
 [Read the compliance manual](fahimos/content/compliance.en.md)
 
